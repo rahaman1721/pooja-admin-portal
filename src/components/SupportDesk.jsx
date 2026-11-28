@@ -1,0 +1,150 @@
+import { useState, useEffect } from 'react';
+import SupportTicketList from './SupportTicketList';
+import SupportChatPanel from './SupportChatPanel';
+import { useToast } from '../context/ToastContext';
+import { awsService } from '../services/awsService';
+import { RefreshCw } from 'lucide-react';
+
+export default function SupportDesk() {
+  const { addToast } = useToast();
+  const [tickets, setTickets]     = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [reply, setReply]           = useState('');
+  const [chats, setChats]           = useState({});
+  const [loading, setLoading]       = useState(true);
+
+  const loadTickets = async () => {
+    setLoading(true);
+    try {
+      const liveTickets = await awsService.fetchSupportTickets();
+      const localBugs   = JSON.parse(localStorage.getItem('ps_bug_reports') || '[]');
+
+      let merged = [];
+
+      if (liveTickets && liveTickets.length > 0) {
+        const formatted = liveTickets.map((t, i) => ({
+          id:      t.id || `TKT-${600 + i}`,
+          user:    t.userName || t.userId || 'Unknown User',
+          role:    t.userRole || 'User',
+          subject: t.subject || t.issue || 'Support Request',
+          status:  t.status || 'Open',
+          time:    t.createdAt ? new Date(t.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : 'Recent',
+          unread:  t.unread || 0,
+          chat: t.messages
+            ? (typeof t.messages === 'string' ? JSON.parse(t.messages) : t.messages)
+            : [{ from: 'user', text: t.subject || t.description || 'Support needed', time: 'Recent' }],
+        }));
+        merged = [...localBugs, ...formatted];
+      } else {
+        merged = [...localBugs];
+      }
+
+      setTickets(merged);
+      setChats(Object.fromEntries(merged.map(t => [t.id, t.chat])));
+      if (merged.length > 0 && (!selectedId || !merged.find(m => m.id === selectedId))) {
+        setSelectedId(merged[0].id);
+      }
+    } catch (e) {
+      console.warn('SupportDesk live error:', e);
+      const localBugs = JSON.parse(localStorage.getItem('ps_bug_reports') || '[]');
+      setTickets(localBugs);
+      setChats(Object.fromEntries(localBugs.map(t => [t.id, t.chat])));
+      if (localBugs.length > 0) setSelectedId(localBugs[0].id);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadTickets();
+    const handleUpdate = () => loadTickets();
+    window.addEventListener('storage', handleUpdate);
+    window.addEventListener('ps:bug_reported', handleUpdate);
+    return () => {
+      window.removeEventListener('storage', handleUpdate);
+      window.removeEventListener('ps:bug_reported', handleUpdate);
+    };
+  }, []);
+
+  const selected   = tickets.find(t => t.id === selectedId);
+  const isResolved = selected?.status === 'Resolved';
+
+  const toggleStatus = () => {
+    if (!selectedId) return;
+    const now       = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    const newStatus = isResolved ? 'Open' : 'Resolved';
+    const sysMsg    = isResolved ? 'Ticket reopened by admin.' : 'Ticket marked as Resolved by admin.';
+
+    setTickets(prev => prev.map(t => t.id === selectedId ? { ...t, status: newStatus } : t));
+    setChats(prev => ({ ...prev, [selectedId]: [...(prev[selectedId] || []), { from: 'system', text: sysMsg, time: now }] }));
+    addToast(newStatus === 'Resolved' ? 'order' : 'system', 'Ticket Status Updated', sysMsg);
+  };
+
+  const sendReply = () => {
+    if (!reply.trim() || isResolved || !selectedId) return;
+    const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    setChats(prev => ({ ...prev, [selectedId]: [...(prev[selectedId] || []), { from: 'admin', text: reply.trim(), time: now }] }));
+    setReply('');
+  };
+
+  return (
+    <div className="flex flex-col h-full bg-transparent overflow-hidden">
+      {/* Header with refresh */}
+      <div className="flex items-center justify-between px-8 pt-6 pb-4">
+        <div>
+          <h2 className="text-slate-900 dark:text-white font-black text-2xl tracking-tighter flex items-center gap-3">
+            Support Desk
+            <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30">
+              AWS Live
+            </span>
+          </h2>
+          <p className="text-slate-600 dark:text-zinc-400 text-sm mt-1 font-bold">
+            {loading ? 'Syncing tickets from DynamoDB…' : `${tickets.length} live tickets loaded`}
+          </p>
+        </div>
+        <button
+          onClick={loadTickets}
+          disabled={loading}
+          className="p-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-white/5 transition-all"
+          title="Refresh from DynamoDB"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+        </button>
+      </div>
+
+      {/* Main layout */}
+      <div className="flex flex-1 gap-8 px-8 pb-8 overflow-hidden">
+        {loading ? (
+          <div className="flex-1 flex items-center justify-center">
+            <div className="text-center">
+              <RefreshCw size={24} className="animate-spin text-indigo-600 mx-auto mb-3" />
+              <p className="text-slate-700 dark:text-zinc-400 text-sm font-bold">Loading live tickets from AWS DynamoDB…</p>
+            </div>
+          </div>
+        ) : tickets.length > 0 ? (
+          <>
+            <SupportTicketList tickets={tickets} selectedId={selectedId} onSelectTicket={setSelectedId} />
+            <SupportChatPanel
+              selected={selected}
+              chats={chats}
+              isResolved={isResolved}
+              toggleStatus={toggleStatus}
+              reply={reply}
+              setReply={setReply}
+              sendReply={sendReply}
+            />
+          </>
+        ) : (
+          <div className="flex-1 flex items-center justify-center bg-white/70 dark:bg-[#16171a]/80 rounded-3xl border border-slate-200/80 dark:border-white/10 p-12">
+            <div className="text-center">
+              <p className="text-slate-800 dark:text-white text-lg font-extrabold uppercase tracking-wider mb-2">No Support Tickets Found</p>
+              <p className="text-slate-600 dark:text-zinc-400 text-sm font-semibold max-w-sm mx-auto">
+                No active support inquiries in AWS DynamoDB. Tickets submitted by mobile app users will appear here live.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

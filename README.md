@@ -1,0 +1,227 @@
+# 🥥 Pooja Coconut Scan AI — Enterprise Admin & B2B Trading Portal
+
+[![Production Build](https://img.shields.io/badge/Build-Passing-brightgreen.svg?style=for-the-badge&logo=vite)](https://vitejs.dev/)
+[![React 19](https://img.shields.io/badge/Frontend-React%2019%20%7C%20TailwindCSS-61DAFB.svg?style=for-the-badge&logo=react)](https://react.dev/)
+[![Backend](https://img.shields.io/badge/Backend-Node.js%20%7C%20Express%20REST%20API-339933.svg?style=for-the-badge&logo=nodedotjs)](https://nodejs.org/)
+[![Cloud](https://img.shields.io/badge/Cloud-AWS%20Amplify%20Gen%202%20%7C%20Cognito-FF9900.svg?style=for-the-badge&logo=amazon-aws)](https://aws.amazon.com/)
+[![Compliance](https://img.shields.io/badge/Compliance-DPDP%20Act%202023%20%7C%20OWASP%20ASVS-blue.svg?style=for-the-badge&logo=shield)](https://owasp.org/)
+[![License](https://img.shields.io/badge/License-Proprietary-red.svg?style=for-the-badge)](#license)
+
+> **Next-Generation Autonomous Agritech & B2B Commodity Marketplace**  
+> Pooja Coconut Scan AI Admin Portal provides an enterprise-grade command center for managing AI-driven coconut defect grading, moisture analysis, live B2B copra trade settlements, multi-tier dispute resolutions, and escrow funds.
+
+---
+
+## 📸 Production Screenshots Gallery
+
+### 1. Secure Authentication & Admin Gate
+*Cognito JWT integration with biometric session controls, RBAC authorization, and quick demo mode.*
+![Admin Login Screen](screenshots/01_admin_login.png)
+
+---
+
+### 2. Executive Operations Dashboard
+*Real-time scanning velocity, batch quality distribution, regional heatmaps, and gross turnover.*
+![Executive Dashboard](screenshots/02_executive_dashboard.png)
+
+---
+
+### 3. AI Computer Vision Scan Reports
+*Per-batch deep learning inspection: moisture %, oil content index, shell integrity, and fungal defect quantification.*
+![Scan Reports](screenshots/03_scan_reports.png)
+
+---
+
+### 4. B2B Trade Monitor & Logistics
+*Copra batch trading desk, logistics tracking from Pollachi/Kangayam, and smart contract delivery confirmations.*
+![Trade Monitor](screenshots/04_trade_monitor.png)
+
+---
+
+### 5. Dispute Resolution & Arbitration Desk
+*Photographic evidence review, moisture meter calibration audits, and automated refund/penalty adjustments.*
+![Disputes Resolution](screenshots/05_disputes_resolution.png)
+
+---
+
+### 6. AI Quality Override & Agricultural Auditing
+*Human-in-the-loop expert override interface for edge cases, moisture discrepancy re-evaluations, and training feedback loops.*
+![Quality Override](screenshots/06_quality_override.png)
+
+---
+
+### 7. Verified Farmer & Mill Buyer Directory
+*Geo-mapped directory across Tamil Nadu, Kerala, and Karnataka with live KYC verification status and trust scores.*
+![User Directory](screenshots/07_user_directory.png)
+
+---
+
+### 8. Escrow Payments & Instant Payouts
+*Razorpay escrow management, automated farmer payouts upon delivery acceptance, and platform fee splits.*
+![Admin Payments](screenshots/08_admin_payments.png)
+
+---
+
+### 9. Broadcast & Real-Time Agritech Alerts
+*Multi-channel push notifications (FCM & SMS) broadcast to farmers regarding mandi rate updates and monsoon warnings.*
+![Broadcast Notifications](screenshots/09_broadcast_notifications.png)
+
+---
+
+### 10. Platform Configuration & Security Posture
+*OWASP hardened security parameters, session expiration policies, AWS Amplify endpoint management, and role hierarchies.*
+![Admin Settings](screenshots/10_admin_settings.png)
+
+---
+
+### 11. Regulatory Compliance & Privacy Architecture
+*DPDP Act 2023 certified privacy portal, data principal rights management, and audited transparency logs.*
+![Compliance & Privacy](screenshots/11_compliance_privacy.png)
+
+---
+
+## 🏛️ System Architecture
+
+```mermaid
+flowchart TD
+    subgraph ClientLayer["Frontend Client (React 19 + Tailwind CSS)"]
+        UI["Admin Web Portal"]
+        AuthContext["Cognito & Local Session Provider"]
+        DataSync["AWS Amplify Gen2 Client + REST Client"]
+    end
+
+    subgraph APILayer["Backend API Gateway (Express REST API)"]
+        HealthAPI["/api/health"]
+        AuthAPI["/api/auth"]
+        ScansAPI["/api/scans"]
+        TradeAPI["/api/trade"]
+        DisputesAPI["/api/disputes"]
+        StatsAPI["/api/dashboard/stats"]
+    end
+
+    subgraph AWSCloud["AWS Enterprise Cloud Infrastructure"]
+        Cognito["Amazon Cognito User Pools (RBAC)"]
+        AppSync["AWS AppSync (GraphQL Engine)"]
+        DynamoDB["Amazon DynamoDB (Trades, Lots, Profiles)"]
+        S3["Amazon S3 (Encrypted Evidence & Images)"]
+    end
+
+    subgraph Payments["Fintech & Escrow Services"]
+        Razorpay["Razorpay Route / Virtual Accounts"]
+        UPI["Instant UPI Payouts"]
+    end
+
+    UI --> AuthContext
+    UI --> DataSync
+    DataSync -->|REST API| APILayer
+    DataSync -->|GraphQL / S3| AWSCloud
+    APILayer --> DynamoDB
+    TradeAPI --> Payments
+```
+
+---
+
+## ⚡ Key Capabilities
+
+### 🔍 AI Coconut Quality Inspection
+- **Convolutional Vision Models**: Deep inference classifying whole nuts and copra into Grade A, Grade B, and Grade C.
+- **Biochemical Estimation**: Correlates shell visual characteristics with moisture percentage (target: $\le 6.0\%$) and oil yield index.
+- **Defect Breakdown**: Pinpoints fungal infestation, immature nut ratio, broken shell percentages, and insect boring damage.
+
+### 💼 B2B Trading & Safe Escrow
+- **Digital Contract Creation**: Automatically binds buyers (oil mills, bio-refineries) and sellers (farmers, cooperatives) to verified quality terms.
+- **Escrow Fund Protection**: Buyers deposit 100% of order value into escrow before dispatch; funds are held until delivery and quality verification.
+- **Smart Payouts**: Automated settlement to farmers within 24 hours of lot acceptance.
+
+### ⚖️ Evidence-Based Dispute Resolution
+- **Chain of Custody**: Side-by-side photographic evidence comparison between dispatch scans and delivery gate inspection.
+- **Arbitration Desk**: Admin can apply automated penalty deductions or authorize full lot returns based on moisture variance.
+
+### 🛡️ Compliance & Enterprise Security
+- **India DPDP Act 2023 Compliant**: Built-in consent tracking, purpose specification, and right-to-erasure workflows.
+- **OWASP ASVS Standard**: Enforced HTTP security headers, parameterized DB queries, JWT session limits, and role validation.
+
+---
+
+## 🚀 Quick Start Guide
+
+### Prerequisites
+- **Node.js**: v18.0.0 or higher
+- **npm**: v9.0.0 or higher
+
+### 1. Clone & Install
+```bash
+git clone https://github.com/rahaman1721/pooja-admin-portal.git
+cd pooja-admin-portal
+
+# Install frontend dependencies
+npm install
+
+# Install backend dependencies
+cd server
+npm install
+cd ..
+```
+
+### 2. Configure Environment
+Create a `.env` file in the root directory (refer to `.env.example`):
+```env
+PORT=5000
+VITE_API_URL=http://localhost:5000/api
+VITE_ENABLE_DEMO_MODE=true
+```
+
+### 3. Run Locally
+
+**Start the Backend API Server:**
+```bash
+npm run server
+# Runs on http://localhost:5000
+```
+
+**Start the Frontend Client:**
+```bash
+npm run dev
+# Runs on http://localhost:5173
+```
+
+**Accessing Demo Mode:**
+Click the **`⚡ Quick Demo Access (1-Click Sign In)`** button on the login screen, or sign in with:
+- **Email**: `admin@poojacoconut.com`
+- **Password**: `admin123`
+
+---
+
+## 📡 REST API Reference
+
+The backend provides high-performance JSON endpoints for admin management and integrations:
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/health` | Service health status and uptime |
+| `POST` | `/api/auth/login` | Admin credential verification & JWT generation |
+| `GET` | `/api/dashboard/stats` | Aggregated gross volume, active disputes, and scan volume |
+| `GET` | `/api/scans` | Paginated list of recent AI quality scans |
+| `POST` | `/api/quality/override` | Submit human inspection override for coconut lot |
+| `GET` | `/api/trade` | List active, pending, and completed B2B trades |
+| `POST` | `/api/trade/:id/escrow` | Update escrow fund status (`RELEASED`, `HELD`, `REFUNDED`) |
+| `GET` | `/api/disputes` | Retrieve disputed trade cases with evidence |
+| `POST` | `/api/disputes/:id/resolve`| Issue formal dispute arbitration decision |
+| `GET` | `/api/users` | Directory of farmers, mills, and traders |
+
+---
+
+## 🛠️ Tech Stack
+
+- **Frontend Core**: [React 19](https://react.dev/), [Vite](https://vitejs.dev/), [React Router v7](https://reactrouter.com/)
+- **UI & Styling**: [Tailwind CSS](https://tailwindcss.com/), [Lucide React Icons](https://lucide.dev/)
+- **Data Visualization**: [Recharts](https://recharts.org/)
+- **Backend API**: [Node.js](https://nodejs.org/), [Express](https://expressjs.com/), [CORS](https://github.com/expressjs/cors)
+- **Cloud & Auth**: [AWS Amplify Gen 2](https://aws.amazon.com/amplify/), [Amazon Cognito](https://aws.amazon.com/cognito/), [Amazon S3](https://aws.amazon.com/s3/)
+- **Payments**: [Razorpay API](https://razorpay.com/)
+
+---
+
+## 📄 License
+
+Proprietary — All rights reserved by **Pooja Coconut Scan AI** & **Obaidhur Rahaman**. Unauthorized copying, distribution, or reverse engineering is strictly prohibited.

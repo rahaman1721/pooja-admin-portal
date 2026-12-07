@@ -1,6 +1,5 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-
-const ToastContext = createContext(null);
+import { useState, useEffect, useCallback } from 'react';
+import { ToastContext } from './toastContextValue';
 
 export function ToastProvider({ children }) {
     const [toasts, setToasts] = useState([]);
@@ -59,5 +58,3 @@ export function ToastProvider({ children }) {
         </ToastContext.Provider>
     );
 }
-
-export const useToast = () => useContext(ToastContext);

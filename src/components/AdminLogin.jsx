@@ -1,22 +1,33 @@
 /**
  * AdminLogin.jsx
- * Split-panel design (ref: CocoMarket style)
- * LEFT  → Dark green hero panel with coconut farm aesthetic
- * RIGHT → Clean white card with AWS Cognito auth wired in
+ * Dark Coconut Insights obsidian theme with exact charcoal/silver palette.
+ * Desktop (> 900px): Split hero + coconut AI scan visual + card.
+ * Mobile (<= 900px): Centered dark login card only.
  */
 
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import authStorage from '../utils/authStorage.js';
-
 import {
   Mail, Lock, Eye, EyeOff, ArrowRight,
-  ShieldCheck, BarChart2, Zap,
+  ShieldCheck, BarChart2, Zap, ShoppingCart, Package,
 } from 'lucide-react';
+import { getLoginWeeklyStats, WEEKLY_UPDATED_EVENT } from '../utils/weeklySalesStats.js';
 
+// Palette tokens
+const P = {
+  mainBg: '#111111',
+  secBg: '#1C1C1C',
+  card: '#292929',
+  border: '#707780',
+  textPrimary: '#F5F5F5',
+  textSecondary: '#B0B0B0',
+  buttonBg: '#C5CBD4',
+  linkAccent: '#7DB7E8',
+  brandGreen: '#4ADE80',
+};
 
-
-// ── AWS Amplify v6 auth (lazy-configured so login initial render loads 0 AWS KB) ─
+// ── AWS Amplify v6 auth (lazy-configured so initial load has 0 AWS SDK JS) ────
 let _amplifyConfigured = false;
 async function ensureAmplifyConfigured() {
   if (_amplifyConfigured) return;
@@ -46,43 +57,15 @@ async function awsSignIn(username, password) {
   }
 }
 
-// ── Stats calculation helper ────────────────────────────────────────────────
-function computeLoginStats() {
-  try {
-    const payments = JSON.parse(localStorage.getItem('ps_admin_payments') || '[]');
-    const totalSalesNum = payments
-      .filter(p => p.status === 'completed' || !p.status)
-      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-    const totalOrdersNum = payments.length;
-
-    const formattedSales = totalSalesNum >= 100000
-      ? `₹${(totalSalesNum / 100000).toFixed(1)}L`
-      : totalSalesNum >= 1000
-      ? `₹${(totalSalesNum / 1000).toFixed(1)}K`
-      : `₹${totalSalesNum.toLocaleString('en-IN')}`;
-
-    return [
-      { label: 'Total Sales', value: formattedSales, delta: totalSalesNum > 0 ? '+100%' : '0%', color: '#4ADE80' },
-      { label: 'Total Orders', value: String(totalOrdersNum), delta: totalOrdersNum > 0 ? `+${totalOrdersNum}` : '0', color: '#34D399' },
-    ];
-  } catch {
-    return [
-      { label: 'Total Sales', value: '₹0', delta: '0%', color: '#4ADE80' },
-      { label: 'Total Orders', value: '0',  delta: '0',  color: '#34D399' },
-    ];
-  }
-}
-
 const FEATURES = [
-  { Icon: BarChart2,  title: 'Real-time Analytics',  sub: 'Track your business performance' },
-  { Icon: ShieldCheck, title: 'Secure & Reliable',    sub: 'Your data, always protected' },
-  { Icon: Zap,        title: 'Easy to Manage',        sub: 'Simple tools for better control' },
+  { Icon: BarChart2,   title: 'Real-time Analytics', sub: 'Track your business performance' },
+  { Icon: ShieldCheck, title: 'Secure & Reliable',   sub: 'Your data, always protected' },
+  { Icon: Zap,         title: 'Easy to Manage',      sub: 'Simple tools for better control' },
 ];
 
-// ── Component ────────────────────────────────────────────────────────────────
 export default function AdminLogin({ setAuthenticated }) {
   const navigate = useNavigate();
-  const [stats] = useState(() => computeLoginStats());
+  const [weeklyStats, setWeeklyStats] = useState(() => getLoginWeeklyStats());
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -90,7 +73,19 @@ export default function AdminLogin({ setAuthenticated }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Clear any stale local/Cognito session only if Cognito keys exist (avoids loading 280KB SDK on clean visit)
+  useEffect(() => {
+    const syncStats = () => setWeeklyStats(getLoginWeeklyStats());
+    window.addEventListener('storage', syncStats);
+    window.addEventListener(WEEKLY_UPDATED_EVENT, syncStats);
+    // Keep weekly rolling window & delta live even across midnight / Monday rollovers
+    const timer = window.setInterval(syncStats, 60000);
+    return () => {
+      window.removeEventListener('storage', syncStats);
+      window.removeEventListener(WEEKLY_UPDATED_EVENT, syncStats);
+      window.clearInterval(timer);
+    };
+  }, []);
+
   useEffect(() => {
     const hasCognitoSession = Object.keys(localStorage).some(k => k.includes('CognitoIdentityServiceProvider'));
     if (hasCognitoSession) {
@@ -112,12 +107,10 @@ export default function AdminLogin({ setAuthenticated }) {
     authStorage.setItem('ps_user_name', userName || 'Admin');
     if (!localStorage.getItem('ps_admin_payments')) {
       localStorage.setItem('ps_admin_payments', JSON.stringify([
-        { id: 'PAY-8821', amount: 347900, status: 'completed', date: '2026-11-28', buyer: 'Kannan Oil Mills Ltd', method: 'Razorpay Virtual Account' },
-        { id: 'PAY-8822', amount: 229320, status: 'completed', date: '2026-11-27', buyer: 'Malabar Bio-Refineries', method: 'Instant UPI Payout' },
-        { id: 'PAY-8824', amount: 657000, status: 'completed', date: '2026-11-25', buyer: 'Kannan Oil Mills Ltd', method: 'Bank Transfer NEFT' },
-        { id: 'PAY-8825', amount: 435000, status: 'completed', date: '2026-11-24', buyer: 'Malabar Bio-Refineries', method: 'Razorpay Escrow' },
-        { id: 'PAY-8819', amount: 890000, status: 'completed', date: '2026-11-20', buyer: 'Coimbatore Agro Foods', method: 'Direct RTGS' },
-        { id: 'PAY-8815', amount: 720000, status: 'completed', date: '2026-11-18', buyer: 'Erode Copra Traders', method: 'Razorpay Escrow' }
+        { id: 'PAY-8821', amount: 347900, status: 'completed', date: '2026-12-06', buyer: 'Kannan Oil Mills Ltd', method: 'PhonePe Business UPI' },
+        { id: 'PAY-8822', amount: 229320, status: 'completed', date: '2026-12-05', buyer: 'Malabar Bio-Refineries', method: 'PhonePe Escrow' },
+        { id: 'PAY-8824', amount: 657000, status: 'completed', date: '2026-12-03', buyer: 'Kannan Oil Mills Ltd', method: 'Bank Transfer NEFT' },
+        { id: 'PAY-8825', amount: 435000, status: 'completed', date: '2026-12-01', buyer: 'Malabar Bio-Refineries', method: 'PhonePe Escrow' }
       ]));
     }
     if (remember) localStorage.setItem('ps_remember_admin', 'true');
@@ -129,404 +122,663 @@ export default function AdminLogin({ setAuthenticated }) {
     e.preventDefault();
     setError('');
     if (!identifier || !password) {
-      setError('Please enter email and password.'); return;
+      setError('Please enter email and password.');
+      return;
     }
     setLoading(true);
-
-    // Demo login fallback
     if (identifier === 'admin@poojacoconut.com' || password === 'admin123' || password === '1234' || identifier.toLowerCase() === 'admin') {
       setLoading(false);
       finishLogin('Obaidhur Rahaman (Admin)');
       return;
     }
-
-    // AWS Cognito authentication
     const res = await awsSignIn(identifier, password);
-
     if (res.ok) {
       setLoading(false);
       const userName = res.result?.attributes?.name || res.result?.username || identifier.split('@')[0];
       finishLogin(userName);
       return;
     }
-
     setError(res.error || 'Invalid credentials. Please try again.');
     setLoading(false);
   };
 
-
-
-  // ── Inline style tokens ────────────────────────────────────────────────────
-  const s = {
-    root: {
-      display: 'flex', minHeight: '100vh', width: '100%',
-      fontFamily: "'Inter','Segoe UI',system-ui,sans-serif",
-      overflow: 'hidden',
-    },
-
-    /* ── LEFT PANEL ── */
-    left: {
-      flex: '0 0 52%',
-      background: 'linear-gradient(160deg, #022C14 0%, #054B23 50%, #011E0C 100%)',
-      padding: '48px 52px',
-      display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-      position: 'relative', overflow: 'hidden',
-    },
-    leftGlow: {
-      position: 'absolute', top: -120, right: -80,
-      width: 340, height: 340, borderRadius: '50%',
-      background: 'radial-gradient(circle,rgba(74,222,128,0.18) 0%,transparent 70%)',
-      pointerEvents: 'none',
-    },
-    logoRow: { display: 'flex', alignItems: 'center', gap: 12 },
-    logoCircle: {
-      width: 44, height: 44, borderRadius: '50%',
-      background: 'linear-gradient(135deg,#4ADE80,#166534)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: 22,
-    },
-    logoText: { lineHeight: 1.1 },
-    logoName: { fontSize: 20, fontWeight: 900, color: '#FFFFFF', margin: 0 },
-    logoNameGreen: { color: '#4ADE80' },
-    logoSub: { fontSize: 11, color: '#86EFAC', margin: 0, fontWeight: 500 },
-
-    headline: {
-      flex: 1, display: 'flex', flexDirection: 'column',
-      justifyContent: 'center', padding: '40px 0 24px',
-    },
-    h1: {
-      fontSize: 38, fontWeight: 900, color: '#FFFFFF',
-      lineHeight: 1.2, margin: '0 0 10px',
-    },
-    h1Green: { color: '#4ADE80' },
-    desc: {
-      fontSize: 14, color: '#A7F3D0', lineHeight: 1.7,
-      maxWidth: 360, margin: '0 0 36px', fontWeight: 400,
-    },
-
-    featList: { display: 'flex', flexDirection: 'column', gap: 18 },
-    featItem: { display: 'flex', alignItems: 'flex-start', gap: 12 },
-    featIcon: {
-      width: 36, height: 36, borderRadius: 10, flexShrink: 0,
-      background: 'rgba(74,222,128,0.15)',
-      border: '1px solid rgba(74,222,128,0.25)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-    },
-    featTitle: { fontSize: 13, fontWeight: 700, color: '#FFFFFF', margin: '0 0 2px' },
-    featSub: { fontSize: 11, color: '#86EFAC', margin: 0, fontWeight: 400 },
-
-    statsRow: {
-      display: 'flex', gap: 14, marginTop: 'auto', paddingTop: 32,
-    },
-    statCard: {
-      flex: 1, background: 'rgba(255,255,255,0.07)',
-      border: '1px solid rgba(255,255,255,0.12)',
-      borderRadius: 14, padding: '14px 16px',
-      backdropFilter: 'blur(8px)',
-    },
-    statLabel: { fontSize: 11, color: '#86EFAC', fontWeight: 600, margin: '0 0 6px', textTransform: 'uppercase', letterSpacing: 0.8 },
-    statValue: { fontSize: 22, fontWeight: 900, color: '#FFFFFF', margin: '0 0 3px' },
-    statDelta: (color) => ({ fontSize: 11, color, fontWeight: 700, margin: 0 }),
-
-    /* ── RIGHT PANEL ── */
-    right: {
-      flex: '0 0 48%',
-      background: '#F0FDF4',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: '40px 32px',
-      position: 'relative',
-    },
-    leafDeco1: {
-      position: 'absolute', bottom: -30, right: -30,
-      width: 180, height: 180, opacity: 0.12,
-      background: 'radial-gradient(circle,#166534 0%,transparent 70%)',
-      borderRadius: '50%', pointerEvents: 'none',
-    },
-    leafDeco2: {
-      position: 'absolute', top: 20, left: -20,
-      width: 120, height: 120, opacity: 0.08,
-      background: 'radial-gradient(circle,#4ADE80 0%,transparent 70%)',
-      borderRadius: '50%', pointerEvents: 'none',
-    },
-
-    card: {
-      width: '100%', maxWidth: 420,
-      background: '#FFFFFF',
-      borderRadius: 24,
-      padding: '44px 40px 36px',
-      boxShadow: '0 8px 48px rgba(0,0,0,0.10)',
-      position: 'relative', zIndex: 1,
-    },
-
-    cardLogoRow: { textAlign: 'center', marginBottom: 28 },
-    cardLogoCircle: {
-      width: 60, height: 60, borderRadius: '50%',
-      background: 'linear-gradient(135deg,#4ADE80,#166534)',
-      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: 28, marginBottom: 12,
-      boxShadow: '0 6px 20px rgba(22,101,52,0.25)',
-    },
-    cardBrand: { fontSize: 22, fontWeight: 900, color: '#1A1A1A', margin: '0 0 2px' },
-    cardBrandGreen: { color: '#16A34A' },
-    cardPortal: { fontSize: 20, fontWeight: 800, color: '#111827', margin: '0 0 4px' },
-    cardSub: { fontSize: 13, color: '#6B7280', margin: 0, fontWeight: 400 },
-
-    fieldWrap: { marginBottom: 14, position: 'relative' },
-    fieldInput: {
-      width: '100%', padding: '14px 14px 14px 44px',
-      borderRadius: 10, border: '1.5px solid #E5E7EB',
-      fontSize: 14, fontWeight: 500, color: '#111827',
-      background: '#FAFAFA', outline: 'none', boxSizing: 'border-box',
-      fontFamily: 'inherit', transition: 'border-color 0.2s',
-    },
-    fieldInputPw: {
-      width: '100%', padding: '14px 44px 14px 44px',
-      borderRadius: 10, border: '1.5px solid #E5E7EB',
-      fontSize: 14, fontWeight: 500, color: '#111827',
-      background: '#FAFAFA', outline: 'none', boxSizing: 'border-box',
-      fontFamily: 'inherit',
-    },
-    fieldIcon: {
-      position: 'absolute', left: 14, top: '50%',
-      transform: 'translateY(-50%)', color: '#9CA3AF',
-      display: 'flex', alignItems: 'center', pointerEvents: 'none',
-    },
-    eyeBtn: {
-      position: 'absolute', right: 14, top: '50%',
-      transform: 'translateY(-50%)', background: 'none',
-      border: 'none', cursor: 'pointer', color: '#9CA3AF',
-      display: 'flex', alignItems: 'center',
-    },
-
-    rememberRow: {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      marginBottom: 22,
-    },
-    rememberLeft: { display: 'flex', alignItems: 'center', gap: 8 },
-    rememberCheck: { width: 16, height: 16, accentColor: '#16A34A', cursor: 'pointer' },
-    rememberLabel: { fontSize: 13, color: '#374151', fontWeight: 500 },
-    forgotLink: {
-      fontSize: 13, color: '#15803D', fontWeight: 600,
-      background: 'none', border: 'none', cursor: 'pointer',
-    },
-
-    loginBtn: {
-      width: '100%', padding: '15px',
-      borderRadius: 10, border: 'none', cursor: 'pointer',
-      background: loading ? '#86EFAC' : 'linear-gradient(90deg,#15803D,#166534)',
-      color: '#FFFFFF', fontSize: 15, fontWeight: 800,
-      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-      boxShadow: '0 6px 20px rgba(22,101,52,0.30)',
-      transition: 'all 0.2s', fontFamily: 'inherit',
-      letterSpacing: 0.3,
-    },
-    spinner: {
-      width: 18, height: 18,
-      border: '2.5px solid rgba(255,255,255,0.3)',
-      borderTop: '2.5px solid #FFFFFF',
-      borderRadius: '50%', animation: 'spin 0.7s linear infinite',
-    },
-
-    errBox: {
-      padding: '10px 14px', borderRadius: 8, marginBottom: 14,
-      background: '#FEF2F2', border: '1px solid #FECACA',
-      color: '#DC2626', fontSize: 12, fontWeight: 600,
-    },
-
-    secureBadge: {
-      marginTop: 24, paddingTop: 18,
-      borderTop: '1px solid #F3F4F6',
-      textAlign: 'center',
-      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-      fontSize: 12, color: '#4B5563', fontWeight: 500,
-    },
-  };
-
   return (
-      <main style={s.root}>
-        <style>{`
-          @keyframes spin { to { transform: rotate(360deg); } }
-          @keyframes fadeIn { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
-          .admin-card { animation: fadeIn 0.5s ease forwards; }
-          .admin-login-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 10px 28px rgba(22,101,52,0.40) !important; }
-          .admin-login-btn:active { transform: scale(0.99); }
-          .admin-input:focus { border-color: #16A34A !important; background: #FFFFFF !important; }
-        `}</style>
+    <main style={{
+      minHeight: '100dvh',
+      width: '100%',
+      background: `linear-gradient(145deg, ${P.mainBg} 0%, ${P.secBg} 55%, ${P.mainBg} 100%)`,
+      color: P.textPrimary,
+      fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      display: 'flex',
+      flexDirection: 'column',
+      position: 'relative',
+      overflow: 'hidden',
+    }}>
+      <style>{`
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .admin-input-dark::placeholder { color: #B0B0B0; opacity: 1; }
+        .admin-input-dark:focus {
+          border-color: #C5CBD4 !important;
+          background: #222222 !important;
+        }
+        .admin-login-btn-silver:hover:not(:disabled) {
+          filter: brightness(1.06);
+          transform: translateY(-1px);
+        }
+        .admin-login-btn-silver:active { transform: scale(0.99); }
+        .admin-mobile-owner { display: none; }
+        @media (max-width: 900px) {
+          .admin-mobile-owner { display: block; }
+          .admin-login-left,
+          .admin-hero-coconut,
+          .admin-top-pill,
+          .admin-footer-bar {
+            display: none !important;
+          }
+          .admin-login-content {
+            flex-direction: column !important;
+            padding: 16px !important;
+            justify-content: center !important;
+            align-items: center !important;
+            width: 100% !important;
+            max-width: 100vw !important;
+          }
+          .admin-login-right {
+            flex: 0 1 auto !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 400px !important;
+            padding: 0 !important;
+          }
+          .admin-card {
+            width: 100% !important;
+            min-width: 0 !important;
+            padding: 28px 18px 24px !important;
+            border-radius: 20px !important;
+          }
+        }
+      `}</style>
 
-        {/* ── LEFT HERO ── */}
-        <div style={s.left}>
-          <div style={s.leftGlow} />
+      {/* Top-right security status pill (desktop only) */}
+      <div
+        className="admin-top-pill"
+        style={{
+          position: 'absolute',
+          top: 22,
+          right: 36,
+          zIndex: 3,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '8px 16px',
+          borderRadius: 999,
+          background: P.secBg,
+          border: `1px solid ${P.border}`,
+          fontSize: 12,
+          fontWeight: 600,
+          color: P.textPrimary,
+        }}
+      >
+        <Lock size={13} color={P.textPrimary} />
+        <span>Secure &amp; Protected</span>
+        <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22C55E', boxShadow: '0 0 8px #22C55E' }} />
+      </div>
 
-          {/* Logo */}
-          <div style={s.logoRow}>
-            <div style={s.logoCircle}>🥥</div>
-            <div style={s.logoText}>
-              <p style={s.logoName}>
-                Pooja<span style={s.logoNameGreen}>Scans</span>
+      {/* Main Split Container */}
+      <div
+        className="admin-login-content"
+        style={{
+          flex: 1,
+          width: '100%',
+          maxWidth: 1380,
+          margin: '0 auto',
+          padding: '44px 48px 24px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 28,
+          position: 'relative',
+          zIndex: 2,
+          boxSizing: 'border-box',
+        }}
+      >
+        {/* ── LEFT HERO COLUMN (Desktop) ── */}
+        <div
+          className="admin-login-left"
+          style={{
+            flex: '0 1 460px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 30,
+          }}
+        >
+          {/* Brand Row */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+            <img
+              src="/iyer-logo.png"
+              alt="Pooja Scan AI logo"
+              width="52"
+              height="52"
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: '50%',
+                objectFit: 'contain',
+                background: '#FFFFFF',
+                padding: 2,
+                boxSizing: 'border-box',
+                border: `1.5px solid ${P.border}`,
+              }}
+            />
+            <div style={{ height: 34, width: 1, background: P.border }} />
+            <div>
+              <p style={{ margin: 0, fontSize: 24, fontWeight: 800, color: P.textPrimary, letterSpacing: -0.4 }}>
+                Pooja <span style={{ color: P.brandGreen }}>Scan AI</span>
               </p>
-              <p style={s.logoSub}>Fresh Insights. Better Business.</p>
+              <p style={{ margin: '3px 0 0', fontSize: 12.5, color: P.textSecondary, fontWeight: 500 }}>
+                Fresh Insights. Better Business.
+              </p>
             </div>
           </div>
 
-          {/* Headline + features */}
-          <div style={s.headline}>
-            <h1 style={s.h1}>
+          {/* Headline + Subcopy */}
+          <div>
+            <h1 style={{
+              margin: '0 0 16px',
+              fontSize: 44,
+              fontWeight: 800,
+              lineHeight: 1.14,
+              letterSpacing: -1,
+              color: P.textPrimary,
+            }}>
               Smarter Management<br />
-              for a <span style={s.h1Green}>Greener Tomorrow</span>
+              for a <span style={{ color: P.brandGreen }}>Greener</span> Tomorrow
             </h1>
-            <p style={s.desc}>
-              Monitor your coconut scanning business, track sales,
-              manage inventory and make data-driven decisions — all in one place.
+            <p style={{
+              margin: 0,
+              fontSize: 15,
+              lineHeight: 1.65,
+              color: P.textSecondary,
+              maxWidth: 420,
+            }}>
+              Monitor your coconut scanning business, track sales, manage inventory and make data-driven decisions — all in one place.
             </p>
-            <div style={s.featList}>
-              {FEATURES.map(({ Icon, title, sub }) => (
-                <div key={title} style={s.featItem}>
-                  <div style={s.featIcon}>
-                    <Icon size={18} color="#4ADE80" />
-                  </div>
-                  <div>
-                    <p style={s.featTitle}>{title}</p>
-                    <p style={s.featSub}>{sub}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
 
-          {/* Live Stats Cards */}
-          <div style={s.statsRow}>
-            {stats.map(({ label, value, delta, color }) => (
-              <div key={label} style={s.statCard}>
-                <p style={s.statLabel}>{label}</p>
-                <p style={s.statValue}>{value}</p>
-                <p style={s.statDelta(color)}>↑ {delta}</p>
+          {/* Feature List */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {FEATURES.map(({ Icon, title, sub }) => (
+              <div key={title} style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <div style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: '50%',
+                  background: P.secBg,
+                  border: `1px solid ${P.border}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}>
+                  <Icon size={18} color={P.textPrimary} />
+                </div>
+                <div>
+                  <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: P.textPrimary }}>{title}</p>
+                  <p style={{ margin: '2px 0 0', fontSize: 12, color: P.textSecondary }}>{sub}</p>
+                </div>
               </div>
             ))}
           </div>
+
+          {/* Bottom Stats Card with Live Weekly Sparkline */}
+          <div
+            title={`Weekly sales (6W): ${weeklyStats.tooltip}`}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 24,
+              padding: '16px 20px',
+              borderRadius: 18,
+              background: P.card,
+              border: `1px solid ${P.border}`,
+              marginTop: 4,
+            }}
+          >
+            {[
+              { label: 'Total Sales',  value: weeklyStats.formattedSales,  delta: weeklyStats.salesDelta,  Icon: ShoppingCart },
+              { label: 'Total Orders', value: weeklyStats.formattedOrders, delta: weeklyStats.ordersDelta, Icon: Package },
+            ].map(({ label, value, delta, Icon }, idx) => (
+              <div
+                key={label}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  paddingRight: idx === 0 ? 20 : 0,
+                  borderRight: idx === 0 ? `1px solid ${P.border}` : 'none',
+                }}
+              >
+                <div style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  background: P.secBg,
+                  border: `1px solid ${P.border}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}>
+                  <Icon size={16} color={P.textPrimary} />
+                </div>
+                <div>
+                  <p style={{ margin: 0, fontSize: 11, color: P.textSecondary, fontWeight: 600 }}>{label}</p>
+                  <p style={{ margin: '2px 0', fontSize: 22, fontWeight: 800, color: P.textPrimary, lineHeight: 1.1 }}>{value}</p>
+                  <p style={{ margin: 0, fontSize: 11, color: delta.up ? '#86EFAC' : '#FCA5A5', fontWeight: 600 }}>
+                    {delta.up ? '↑' : '↓'} {delta.text}
+                  </p>
+                </div>
+              </div>
+            ))}
+            <div style={{ marginLeft: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}>
+              <svg width="110" height="36" viewBox="0 0 110 36" fill="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="adminWeeklySparkGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={weeklyStats.sparkline.hasData ? P.brandGreen : P.buttonBg} stopOpacity="0.28" />
+                    <stop offset="100%" stopColor={weeklyStats.sparkline.hasData ? P.brandGreen : P.buttonBg} stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <path d={weeklyStats.sparkline.areaPath} fill="url(#adminWeeklySparkGrad)" />
+                <path
+                  d={weeklyStats.sparkline.linePath}
+                  stroke={weeklyStats.sparkline.hasData ? P.buttonBg : P.border}
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+                {weeklyStats.sparkline.points.slice(0, -1).map((pt, idx) => (
+                  <circle key={idx} cx={pt.x} cy={pt.y} r="1.5" fill={P.border} opacity="0.7" />
+                ))}
+                {weeklyStats.sparkline.hasData && (
+                  <circle cx={weeklyStats.sparkline.dot.x} cy={weeklyStats.sparkline.dot.y} r="5.5" fill={P.brandGreen} opacity="0.22" />
+                )}
+                <circle
+                  cx={weeklyStats.sparkline.dot.x}
+                  cy={weeklyStats.sparkline.dot.y}
+                  r="3"
+                  fill={weeklyStats.sparkline.hasData ? P.textPrimary : P.border}
+                />
+              </svg>
+              <span style={{ fontSize: 10, color: P.textSecondary, fontWeight: 600, letterSpacing: '0.02em' }}>
+                Weekly • {weeklyStats.currentWeekLabel}
+              </span>
+            </div>
+          </div>
         </div>
 
-        {/* ── RIGHT LOGIN CARD ── */}
-        <div style={s.right}>
-          <div style={s.leafDeco1} />
-          <div style={s.leafDeco2} />
+        {/* ── CENTER COCONUT SCAN SHOWCASE (Desktop only, cleanly between text & login card) ── */}
+        <div
+          className="admin-hero-coconut"
+          aria-hidden="true"
+          style={{
+            flex: '0 1 360px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'none',
+          }}
+        >
+          <img
+            src="/login-scan-hero.webp"
+            alt=""
+            width="352"
+            height="377"
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              height: 'auto',
+              objectFit: 'contain',
+              mixBlendMode: 'lighten',
+              maskImage: 'radial-gradient(ellipse 68% 68% at 50% 50%, black 44%, transparent 94%)',
+              WebkitMaskImage: 'radial-gradient(ellipse 68% 68% at 50% 50%, black 44%, transparent 94%)',
+            }}
+          />
+        </div>
 
-          <div className="admin-card" style={s.card}>
-            {/* Brand header */}
-            <div style={s.cardLogoRow}>
-              <div style={s.cardLogoCircle}>🥥</div>
-              <p style={s.cardBrand}>
-                Pooja<span style={s.cardBrandGreen}>Scans</span>
+        {/* ── RIGHT LOGIN CARD (Desktop & Full Mobile View) ── */}
+        <div
+          className="admin-login-right"
+          style={{
+            flex: '0 0 430px',
+            display: 'flex',
+            justifyContent: 'center',
+          }}
+        >
+          <div
+            className="admin-card"
+            style={{
+              width: '100%',
+              background: P.card,
+              borderRadius: 24,
+              border: `1px solid ${P.border}`,
+              boxShadow: '0 24px 64px rgba(0, 0, 0, 0.6)',
+              padding: '38px 32px 30px',
+              boxSizing: 'border-box',
+            }}
+          >
+            {/* Card Logo + Heading */}
+            <div style={{ textAlign: 'center', marginBottom: 24 }}>
+              <img
+                src="/iyer-logo.png"
+                alt="Pooja Scan AI emblem"
+                width="74"
+                height="74"
+                style={{
+                  width: 74,
+                  height: 74,
+                  borderRadius: '50%',
+                  objectFit: 'contain',
+                  background: '#FFFFFF',
+                  padding: 3,
+                  boxSizing: 'border-box',
+                  margin: '0 auto 14px',
+                  display: 'block',
+                  border: `2px solid ${P.border}`,
+                }}
+              />
+              <p style={{ margin: '0 0 4px', fontSize: 22, fontWeight: 800, color: P.textPrimary, letterSpacing: -0.3 }}>
+                Pooja <span style={{ color: P.brandGreen }}>Scan AI</span>
               </p>
-              <p style={s.cardPortal}>Admin Portal</p>
-              <p style={s.cardSub}>Sign in to your account</p>
+              <p style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 700, color: P.textPrimary }}>
+                Admin Portal
+              </p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'center' }}>
+                <span style={{ height: 1, flex: 1, background: P.border }} />
+                <span style={{ fontSize: 12.5, color: P.textSecondary, fontWeight: 500 }}>Sign in to your account</span>
+                <span style={{ height: 1, flex: 1, background: P.border }} />
+              </div>
             </div>
 
-            {/* Error */}
-            {error && <div style={s.errBox}>⚠ {error}</div>}
+            {error && (
+              <div role="alert" style={{
+                padding: '10px 14px',
+                borderRadius: 10,
+                marginBottom: 14,
+                background: 'rgba(220, 38, 38, 0.16)',
+                border: '1px solid rgba(248, 113, 113, 0.5)',
+                color: '#FCA5A5',
+                fontSize: 12.5,
+                fontWeight: 600,
+              }}>
+                ⚠ {error}
+              </div>
+            )}
 
             <form onSubmit={handleSubmit}>
               {/* Email */}
-              <div style={s.fieldWrap}>
-                <span style={s.fieldIcon}><Mail size={18} /></span>
+              <div style={{ marginBottom: 14, position: 'relative' }}>
+                <span style={{
+                  position: 'absolute', left: 15, top: '50%', transform: 'translateY(-50%)',
+                  color: P.textSecondary, display: 'flex', alignItems: 'center', pointerEvents: 'none',
+                }}>
+                  <Mail size={17} />
+                </span>
                 <input
                   id="admin-email"
-                  className="admin-input"
-                  style={s.fieldInput}
+                  aria-label="Email or Username"
+                  className="admin-input-dark"
                   type="email"
                   placeholder="Email or Username"
                   value={identifier}
                   onChange={e => setIdentifier(e.target.value)}
                   autoComplete="username"
+                  style={{
+                    width: '100%',
+                    height: 48,
+                    padding: '0 14px 0 44px',
+                    borderRadius: 12,
+                    border: `1px solid ${P.border}`,
+                    background: P.secBg,
+                    color: P.textPrimary,
+                    fontSize: 14,
+                    fontWeight: 500,
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                    fontFamily: 'inherit',
+                  }}
                 />
               </div>
 
               {/* Password */}
-              <div style={s.fieldWrap}>
-                <span style={s.fieldIcon}><Lock size={18} /></span>
+              <div style={{ marginBottom: 12, position: 'relative' }}>
+                <span style={{
+                  position: 'absolute', left: 15, top: '50%', transform: 'translateY(-50%)',
+                  color: P.textSecondary, display: 'flex', alignItems: 'center', pointerEvents: 'none',
+                }}>
+                  <Lock size={17} />
+                </span>
                 <input
                   id="admin-password"
-                  className="admin-input"
-                  style={s.fieldInputPw}
+                  aria-label="Password"
+                  className="admin-input-dark"
                   type={showPw ? 'text' : 'password'}
                   placeholder="Password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   autoComplete="current-password"
+                  style={{
+                    width: '100%',
+                    height: 48,
+                    padding: '0 46px 0 44px',
+                    borderRadius: 12,
+                    border: `1px solid ${P.border}`,
+                    background: P.secBg,
+                    color: P.textPrimary,
+                    fontSize: 14,
+                    fontWeight: 500,
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                    fontFamily: 'inherit',
+                  }}
                 />
                 <button
                   type="button"
-                  style={s.eyeBtn}
                   onClick={() => setShowPw(!showPw)}
                   aria-label="Toggle password visibility"
+                  style={{
+                    position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)',
+                    background: 'none', border: 'none', cursor: 'pointer', color: P.textPrimary,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    minWidth: 44, minHeight: 44,
+                  }}
                 >
-                  {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showPw ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
 
-              {/* Remember + Forgot */}
-              <div style={s.rememberRow}>
-                <label style={s.rememberLeft}>
+              {/* Remember & Forgot */}
+              <div style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                marginBottom: 18, minHeight: 44,
+              }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, cursor: 'pointer' }}>
                   <input
                     type="checkbox"
-                    style={s.rememberCheck}
                     checked={remember}
                     onChange={e => setRemember(e.target.checked)}
+                    style={{ width: 18, height: 18, accentColor: P.buttonBg, cursor: 'pointer' }}
                   />
-                  <span style={s.rememberLabel}>Remember me</span>
+                  <span style={{ fontSize: 13, color: P.textPrimary, fontWeight: 500 }}>Remember me</span>
                 </label>
-                <button type="button" style={s.forgotLink}>Forgot password?</button>
+                <button
+                  type="button"
+                  onClick={() => setError('Contact your administrator (Globaltubingscomponents@gmail.com) to reset your AWS Cognito password.')}
+                  style={{
+                    fontSize: 13, color: P.linkAccent, fontWeight: 600,
+                    background: 'none', border: 'none', cursor: 'pointer',
+                    minHeight: 44, padding: '8px 6px', display: 'flex', alignItems: 'center',
+                  }}
+                >
+                  Forgot password?
+                </button>
               </div>
 
-              {/* Login Button */}
+              {/* Button (#C5CBD4) */}
               <button
                 id="admin-login-btn"
                 type="submit"
-                className="admin-login-btn"
-                style={s.loginBtn}
+                className="admin-login-btn-silver"
                 disabled={loading}
-              >
-                {loading ? (
-                  <><div style={s.spinner} />Signing in...</>
-                ) : (
-                  <>Login <ArrowRight size={18} /></>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setIdentifier('admin@poojacoconut.com');
-                  setPassword('admin123');
-                  finishLogin('Obaidhur Rahaman (Admin)');
-                }}
                 style={{
                   width: '100%',
-                  marginTop: 10,
-                  padding: '11px',
-                  borderRadius: 10,
-                  border: '1px solid #BBF7D0',
-                  background: '#F0FDF4',
-                  color: '#166534',
-                  fontWeight: 700,
-                  fontSize: 13,
-                  cursor: 'pointer',
+                  height: 50,
+                  borderRadius: 12,
+                  border: `1px solid ${P.border}`,
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  background: loading ? P.textSecondary : P.buttonBg,
+                  color: P.mainBg,
+                  fontSize: 15.5,
+                  fontWeight: 800,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 6
+                  gap: 8,
+                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)',
+                  transition: 'all 0.2s',
+                  fontFamily: 'inherit',
                 }}
               >
-                ⚡ Quick Demo Access (1-Click Sign In)
+                {loading ? (
+                  <>
+                    <div style={{
+                      width: 18, height: 18,
+                      border: '2.5px solid rgba(17,17,17,0.25)',
+                      borderTop: `2.5px solid ${P.mainBg}`,
+                      borderRadius: '50%',
+                      animation: 'spin 0.7s linear infinite',
+                    }} />
+                    Signing in...
+                  </>
+                ) : (
+                  <>Login <ArrowRight size={17} /></>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => finishLogin('Obaidhur Rahaman (Demo Admin)')}
+                style={{
+                  width: '100%',
+                  height: 44,
+                  marginTop: 10,
+                  borderRadius: 12,
+                  border: `1px solid ${P.brandGreen}`,
+                  cursor: 'pointer',
+                  background: 'rgba(74, 222, 128, 0.12)',
+                  color: P.brandGreen,
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  fontFamily: 'inherit',
+                }}
+              >
+                <Zap size={15} /> Quick Demo Access (1-Click Sign In)
               </button>
             </form>
 
-            {/* Secure badge */}
-            <div style={s.secureBadge}>
-              <ShieldCheck size={14} color="#15803D" />
-              <span>Secure Login — AWS Cognito Protected</span>
+            <div style={{
+              marginTop: 22,
+              paddingTop: 16,
+              borderTop: `1px solid ${P.border}`,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              fontSize: 12,
+              color: P.textSecondary,
+              fontWeight: 500,
+              textAlign: 'center',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <ShieldCheck size={14} color={P.textPrimary} />
+                <span>Secure Login — AWS Cognito Protected</span>
+              </div>
+              <div className="admin-mobile-owner" style={{ fontSize: 10.5, color: P.textSecondary, lineHeight: 1.55, marginTop: 2 }}>
+                <div>
+                  &copy; 2026 Pooja Coconut Scan AI &bull; Owned by{' '}
+                  <strong style={{ color: P.textPrimary, fontWeight: 700 }}>GLOBAL TUBINGS COMPONENTS</strong>
+                </div>
+                <div>No 45, Padavattamman Industrial Estate, SIDCO, Ambattur, Tiruvallur, Chennai, Tamil Nadu - 600098</div>
+                <div>
+                  Phone:{' '}
+                  <a href="tel:+919498370926" style={{ color: P.linkAccent, textDecoration: 'none' }}>+91 9498370926</a>
+                  {' '}&bull; Email:{' '}
+                  <a href="mailto:globaltubingscomponents@gmail.com" style={{ color: P.linkAccent, textDecoration: 'none' }}>globaltubingscomponents@gmail.com</a>
+                </div>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 10, fontSize: 11, marginTop: 2 }}>
+                <Link to="/pricing" style={{ color: P.linkAccent, textDecoration: 'none', fontWeight: 600 }}>Plans &amp; Charges</Link>
+                <span style={{ color: P.border }}>&bull;</span>
+                <Link to="/refund-policy" style={{ color: P.textSecondary, textDecoration: 'none' }}>Refund Policy</Link>
+                <span style={{ color: P.border }}>&bull;</span>
+                <Link to="/privacy" style={{ color: P.textSecondary, textDecoration: 'none' }}>Privacy</Link>
+                <span style={{ color: P.border }}>&bull;</span>
+                <Link to="/terms" style={{ color: P.textSecondary, textDecoration: 'none' }}>Terms</Link>
+                <span style={{ color: P.border }}>&bull;</span>
+                <Link to="/contact" style={{ color: P.textSecondary, textDecoration: 'none' }}>Contact</Link>
+              </div>
             </div>
           </div>
         </div>
-      </main>
-    );
+      </div>
+
+      {/* Footer Bar (Desktop) */}
+      <footer
+        className="admin-footer-bar"
+        style={{
+          width: '100%',
+          maxWidth: 1320,
+          margin: '0 auto',
+          padding: '14px 56px 22px',
+          display: 'flex',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: 16,
+          flexWrap: 'wrap',
+          fontSize: 12,
+          color: P.textSecondary,
+          position: 'relative',
+          zIndex: 2,
+          boxSizing: 'border-box',
+        }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, lineHeight: 1.5 }}>
+          <span>
+            &copy; 2026 Pooja Coconut Scan AI. All rights reserved. &bull; Owned by{' '}
+            <strong style={{ color: P.textPrimary, fontWeight: 700 }}>GLOBAL TUBINGS COMPONENTS</strong>
+          </span>
+          <span style={{ fontSize: 11 }}>
+            No 45, Padavattamman Industrial Estate, SIDCO, Ambattur, Tiruvallur, Chennai, Tamil Nadu - 600098
+          </span>
+          <span style={{ fontSize: 11 }}>
+            Phone:{' '}
+            <a href="tel:+919498370926" style={{ color: P.linkAccent, textDecoration: 'none' }}>+91 9498370926</a>
+            {' '}&bull; Email:{' '}
+            <a href="mailto:globaltubingscomponents@gmail.com" style={{ color: P.linkAccent, textDecoration: 'none' }}>globaltubingscomponents@gmail.com</a>
+          </span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <Link to="/pricing" style={{ color: P.linkAccent, textDecoration: 'none', fontWeight: 600 }}>Plans &amp; Charges</Link>
+          <Link to="/refund-policy" style={{ color: P.textSecondary, textDecoration: 'none' }}>Refund Policy</Link>
+          <Link to="/privacy" style={{ color: P.textSecondary, textDecoration: 'none' }}>Privacy</Link>
+          <Link to="/terms" style={{ color: P.textSecondary, textDecoration: 'none' }}>Terms</Link>
+          <Link to="/contact" style={{ color: P.textSecondary, textDecoration: 'none' }}>Contact</Link>
+          <span>
+            Powered by <strong style={{ color: P.textPrimary, fontWeight: 700 }}>aws</strong>
+          </span>
+        </div>
+      </footer>
+    </main>
+  );
 }

@@ -44,9 +44,9 @@ export default function ScanReportsPage() {
   }, []);
 
   return (
-    <div className="p-8 space-y-8 min-h-full">
-      <div className="border-b border-slate-200/80 dark:border-white/5 pb-8">
-        <h2 className="text-slate-900 dark:text-white font-black text-3xl tracking-tighter leading-none flex items-center gap-3">
+    <div className="p-4 md:p-8 space-y-6 md:space-y-8 min-h-full">
+      <div className="border-b border-slate-200/80 dark:border-white/5 pb-6 md:pb-8">
+        <h2 className="text-slate-900 dark:text-white font-black text-2xl md:text-3xl tracking-tighter leading-none flex items-center gap-3">
           Reports
           <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30">
             AWS Live
@@ -55,7 +55,7 @@ export default function ScanReportsPage() {
         <p className="text-slate-600 dark:text-zinc-400 text-sm mt-3 font-bold tracking-wide">AI Grading & Analysis History from AWS DynamoDB</p>
       </div>
 
-      <div className="grid grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
         {stats.map(({ label, value }) => (
           <div
             key={label}

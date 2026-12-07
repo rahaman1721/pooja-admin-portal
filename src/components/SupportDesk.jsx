@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import SupportTicketList from './SupportTicketList';
 import SupportChatPanel from './SupportChatPanel';
-import { useToast } from '../context/ToastContext';
+import { useToast } from '../context/toastContextValue';
 import { awsService } from '../services/awsService';
 import { RefreshCw } from 'lucide-react';
 
@@ -13,8 +13,7 @@ export default function SupportDesk() {
   const [chats, setChats]           = useState({});
   const [loading, setLoading]       = useState(true);
 
-  const loadTickets = async () => {
-    setLoading(true);
+  const fetchTicketsData = async () => {
     try {
       const liveTickets = await awsService.fetchSupportTickets();
       const localBugs   = JSON.parse(localStorage.getItem('ps_bug_reports') || '[]');
@@ -41,8 +40,8 @@ export default function SupportDesk() {
 
       setTickets(merged);
       setChats(Object.fromEntries(merged.map(t => [t.id, t.chat])));
-      if (merged.length > 0 && (!selectedId || !merged.find(m => m.id === selectedId))) {
-        setSelectedId(merged[0].id);
+      if (merged.length > 0) {
+        setSelectedId(prev => (prev && merged.find(m => m.id === prev)) ? prev : merged[0].id);
       }
     } catch (e) {
       console.warn('SupportDesk live error:', e);
@@ -55,15 +54,25 @@ export default function SupportDesk() {
     }
   };
 
+  const loadTickets = () => {
+    setLoading(true);
+    return fetchTicketsData();
+  };
+
   useEffect(() => {
-    loadTickets();
+    let active = true;
+    (async () => {
+      if (active) await fetchTicketsData();
+    })();
     const handleUpdate = () => loadTickets();
     window.addEventListener('storage', handleUpdate);
     window.addEventListener('ps:bug_reported', handleUpdate);
     return () => {
+      active = false;
       window.removeEventListener('storage', handleUpdate);
       window.removeEventListener('ps:bug_reported', handleUpdate);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selected   = tickets.find(t => t.id === selectedId);

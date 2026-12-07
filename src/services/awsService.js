@@ -17,7 +17,7 @@ try {
 export const getAwsClient = () => {
   try {
     return generateClient();
-  } catch (e) {
+  } catch (_e) {
     return generateClient({ authMode: 'identityPool' });
   }
 };
@@ -60,27 +60,46 @@ export const awsService = {
   },
 
   async getFileUrl(path) {
+    if (!path) return null;
+    if (typeof path === 'string' && /^(https?:|blob:|data:)/.test(path)) return path;
     try {
-      const result = await getUrl({ path });
-      return result.url;
+      const result = await getUrl({ path: String(path) });
+      return result.url?.toString?.() || String(result.url);
     } catch (err) {
       console.error('Error getting file URL:', err);
-      throw err;
+      return null;
     }
   },
 
   // ─── USER PROFILES ───────────────────────────────────────────
   async fetchUsers() {
+    const collectUsers = async (client) => {
+      const all = [];
+      let nextToken = null;
+      do {
+        const res = await client.models.UserProfile.list({
+          limit: 500,
+          ...(nextToken ? { nextToken } : {}),
+        });
+        if (res?.errors?.length) {
+          throw new Error(res.errors.map(e => e.message).join('; '));
+        }
+        if (Array.isArray(res?.data)) all.push(...res.data);
+        nextToken = res?.nextToken || null;
+      } while (nextToken);
+      return all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    };
+
     try {
-      const client = getAwsClient();
-      const response = await client.models.UserProfile.list();
-      return (response.data && response.data.length > 0) ? response.data : mockClientUsers;
-    } catch (err) {
+      const res = await collectUsers(getAwsClient());
+      return res.length > 0 ? res : mockClientUsers;
+    } catch (_err) {
       try {
         const guestClient = generateClient({ authMode: 'identityPool' });
-        const res = await guestClient.models.UserProfile.list();
-        return (res.data && res.data.length > 0) ? res.data : mockClientUsers;
+        const gRes = await collectUsers(guestClient);
+        return gRes.length > 0 ? gRes : mockClientUsers;
       } catch (guestErr) {
+        console.error('Error fetching users from AWS (both authModes failed):', guestErr);
         return mockClientUsers;
       }
     }
@@ -127,9 +146,23 @@ export const awsService = {
   // ─── TRADES & NEGOTIATIONS ──────────────────────────────────
   async fetchTrades() {
     try {
-      const response = await getAwsClient().models.Trade.list();
-      return (response.data && response.data.length > 0) ? response.data : mockClientTrades;
+      const all = [];
+      let nextToken = null;
+      do {
+        const res = await getAwsClient().models.Trade.list({
+          limit: 500,
+          ...(nextToken ? { nextToken } : {}),
+        });
+        if (res?.errors?.length) {
+          throw new Error(res.errors.map(e => e.message).join('; '));
+        }
+        if (Array.isArray(res?.data)) all.push(...res.data);
+        nextToken = res?.nextToken || null;
+      } while (nextToken);
+      const sorted = all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      return sorted.length > 0 ? sorted : mockClientTrades;
     } catch (err) {
+      console.error('Error fetching trades:', err);
       return mockClientTrades;
     }
   },
@@ -244,8 +277,18 @@ export const awsService = {
 
   async fetchEscrowPayments() {
     try {
-      const response = await getAwsClient().models.EscrowPayment.list();
-      return response.data || [];
+      const all = [];
+      let nextToken = null;
+      do {
+        const res = await getAwsClient().models.EscrowPayment.list({
+          limit: 500,
+          ...(nextToken ? { nextToken } : {}),
+        });
+        if (res?.errors?.length) throw new Error(res.errors.map(e => e.message).join('; '));
+        if (Array.isArray(res?.data)) all.push(...res.data);
+        nextToken = res?.nextToken || null;
+      } while (nextToken);
+      return all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
     } catch (err) {
       console.error('Error fetching escrow payments:', err);
       return [];
@@ -268,15 +311,33 @@ export const awsService = {
 
   // ─── INSPECTION REPORTS ───────────────────────────────────────
   async fetchInspections() {
+    const collectAll = async (client) => {
+      const all = [];
+      let nextToken = null;
+      do {
+        const res = await client.models.Inspection.list({
+          limit: 500,
+          ...(nextToken ? { nextToken } : {}),
+        });
+        if (res?.errors?.length) {
+          throw new Error(res.errors.map(e => e.message).join('; '));
+        }
+        if (Array.isArray(res?.data)) all.push(...res.data);
+        nextToken = res?.nextToken || null;
+      } while (nextToken);
+      return all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    };
+
     try {
-      const response = await getAwsClient().models.Inspection.list();
-      return (response.data && response.data.length > 0) ? response.data : mockClientInspections;
-    } catch (err) {
+      const res = await collectAll(getAwsClient());
+      return res.length > 0 ? res : mockClientInspections;
+    } catch (_err) {
       try {
         const guestClient = generateClient({ authMode: 'identityPool' });
-        const res = await guestClient.models.Inspection.list();
-        return (res.data && res.data.length > 0) ? res.data : mockClientInspections;
+        const gRes = await collectAll(guestClient);
+        return gRes.length > 0 ? gRes : mockClientInspections;
       } catch (guestErr) {
+        console.error('Error fetching inspections (both authModes failed):', guestErr);
         return mockClientInspections;
       }
     }
@@ -295,12 +356,22 @@ export const awsService = {
   // ─── SUPPORT TICKETS ──────────────────────────────────────────
   async fetchSupportTickets() {
     try {
-      const response = await getAwsClient().models.SupportTicket.list();
-      if (response.data && response.data.length > 0) return response.data;
+      const all = [];
+      let nextToken = null;
+      do {
+        const res = await getAwsClient().models.SupportTicket.list({
+          limit: 500,
+          ...(nextToken ? { nextToken } : {}),
+        });
+        if (res?.errors?.length) throw new Error(res.errors.map(e => e.message).join('; '));
+        if (Array.isArray(res?.data)) all.push(...res.data);
+        nextToken = res?.nextToken || null;
+      } while (nextToken);
+      return all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
     } catch (err) {
       console.error('Error fetching support tickets:', err);
+      return [];
     }
-    return [];
   },
 
   async createSupportTicket(ticketData) {
@@ -367,8 +438,18 @@ export const awsService = {
   // ─── NOTIFICATIONS (Activity / Audit Log) ─────────────────────
   async fetchNotifications() {
     try {
-      const response = await getAwsClient().models.Notification.list();
-      return response.data;
+      const all = [];
+      let nextToken = null;
+      do {
+        const res = await getAwsClient().models.Notification.list({
+          limit: 500,
+          ...(nextToken ? { nextToken } : {}),
+        });
+        if (res?.errors?.length) throw new Error(res.errors.map(e => e.message).join('; '));
+        if (Array.isArray(res?.data)) all.push(...res.data);
+        nextToken = res?.nextToken || null;
+      } while (nextToken);
+      return all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
     } catch (err) {
       console.error('Error fetching notifications:', err);
       return [];

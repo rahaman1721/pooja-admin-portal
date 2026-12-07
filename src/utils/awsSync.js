@@ -206,7 +206,7 @@ export async function fetchChatMessagesFromAWS(convoId) {
         const storeKey = 'ps_aws_chats_' + convoId;
         const items = JSON.parse(localStorage.getItem(storeKey) || '[]');
         return items;
-    } catch(e) {
+    } catch (_e) {
         return [];
     }
 }
@@ -297,6 +297,8 @@ export async function flushLocalScansToAWS() {
         for (var i = 0; i < history.length; i++) {
             await syncInspectionToAWS(Object.assign({}, history[i], { userId: userId }));
         }
-    } catch (e) {}
+    } catch (err) {
+        console.warn('Flush local scans warning:', err);
+    }
 }
 

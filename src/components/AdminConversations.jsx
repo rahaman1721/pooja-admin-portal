@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { getConversations } from '../utils/chatUtils';
 import { fetchAllGlobalChatsFromAWS } from '../utils/awsSync';
 import { MessageSquare, RefreshCw, Search } from 'lucide-react';
@@ -10,14 +10,14 @@ export default function AdminConversations() {
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState('');
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       const awsChats = await fetchAllGlobalChatsFromAWS();
       
       // If AWS has chats, use them as the source of truth for the Admin Panel
       if (awsChats && awsChats.length > 0) {
           setConvos(awsChats);
-          if (!selected) setSelected(awsChats[0]);
+          setSelected(prev => prev || awsChats[0]);
           return;
       }
     } catch (e) {
@@ -27,11 +27,14 @@ export default function AdminConversations() {
     // Fallback to local if AWS fails (though Admin shouldn't really have local chats)
     const all = getConversations();
     setConvos(all);
-    if (all.length > 0 && !selected) setSelected(all[0]);
-  };
+    if (all.length > 0) setSelected(prev => prev || all[0]);
+  }, []);
 
   useEffect(() => {
-    load();
+    let active = true;
+    (async () => {
+      if (active) await load();
+    })();
     const handleUpdate = () => {
       load(); // Fetch from AWS when an update occurs
     };
@@ -45,12 +48,13 @@ export default function AdminConversations() {
     }, 5000); // Poll every 5 seconds
 
     return () => {
+      active = false;
       window.removeEventListener('ps:chatUpdate', handleUpdate);
       window.removeEventListener('ps:awsChatUpdated', handleUpdate);
       window.removeEventListener('storage', handleUpdate);
       clearInterval(interval);
     };
-  }, []);
+  }, [load]);
 
   const filtered = convos.filter(c =>
     (c.partnerName || '').toLowerCase().includes(search.toLowerCase()) ||

@@ -1,27 +1,96 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { useState, lazy, Suspense } from 'react';
+import { useState, lazy, Suspense, Component } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import AdminLogin from './components/AdminLogin';
 
-const AdminLayout          = lazy(() => import('./components/AdminLayout'));
-const AdminDashboard       = lazy(() => import('./components/AdminDashboard'));
-const ScanReportsPage      = lazy(() => import('./components/ScanReportsPage'));
-const TradeMonitor         = lazy(() => import('./components/TradeMonitor'));
-const Disputes             = lazy(() => import('./components/Disputes'));
-const UserDirectory        = lazy(() => import('./components/UserDirectory'));
-const AdminSettings        = lazy(() => import('./components/AdminSettings'));
-const AdminPayments        = lazy(() => import('./components/AdminPayments'));
-const AdminConversations   = lazy(() => import('./components/AdminConversations'));
-const AdminQualityOverride = lazy(() => import('./components/AdminQualityOverride'));
-const AdminReviews         = lazy(() => import('./components/AdminReviews'));
-const AdminNotifications   = lazy(() => import('./components/AdminNotifications'));
-const SupportDesk          = lazy(() => import('./components/SupportDesk'));
-const PublicPrivacyPolicy  = lazy(() => import('./components/PublicLegalPages').then(m => ({ default: m.PublicPrivacyPolicy })));
-const PublicTermsOfService = lazy(() => import('./components/PublicLegalPages').then(m => ({ default: m.PublicTermsOfService })));
-const PublicAccountDeletion = lazy(() => import('./components/PublicLegalPages').then(m => ({ default: m.PublicAccountDeletion })));
+const RELOAD_STORAGE_KEY = 'ps_admin_chunk_reload_ts';
+
+function lazyWithRetry(factory) {
+  return lazy(async () => {
+    try {
+      const mod = await factory();
+      try { sessionStorage.removeItem(RELOAD_STORAGE_KEY); } catch { /* ignore */ }
+      return mod;
+    } catch (err) {
+      const last = Number(sessionStorage.getItem(RELOAD_STORAGE_KEY) || '0');
+      const now = Date.now();
+      if (now - last > 10000) {
+        try { sessionStorage.setItem(RELOAD_STORAGE_KEY, String(now)); } catch { /* ignore */ }
+        window.location.reload();
+        return new Promise(() => {});
+      }
+      throw err;
+    }
+  });
+}
+
+class RouteErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, message: error?.message || 'Unexpected view error' };
+  }
+  componentDidCatch(error) {
+    console.error('[PoojaAdmin RouteErrorBoundary]', error);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-[#111111] text-white p-6">
+          <div className="max-w-md w-full bg-[#1a1b1f] border border-white/10 rounded-3xl p-8 text-center shadow-2xl space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-black text-lg">
+              P
+            </div>
+            <h2 className="text-xl font-black tracking-tight">Console Update Ready</h2>
+            <p className="text-sm text-zinc-400 leading-relaxed">
+              {this.state.message || 'A newer admin version was deployed or a view failed to load.'}
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <button
+                onClick={() => window.location.reload()}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold uppercase tracking-wider transition-colors"
+              >
+                Reload Page
+              </button>
+              <a
+                href="/admin/dashboard"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-zinc-200 text-xs font-bold uppercase tracking-wider transition-colors"
+              >
+                Dashboard
+              </a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const AdminLayout           = lazyWithRetry(() => import('./components/AdminLayout'));
+const AdminDashboard        = lazyWithRetry(() => import('./components/AdminDashboard'));
+const ScanReportsPage       = lazyWithRetry(() => import('./components/ScanReportsPage'));
+const TradeMonitor          = lazyWithRetry(() => import('./components/TradeMonitor'));
+const Disputes              = lazyWithRetry(() => import('./components/Disputes'));
+const UserDirectory         = lazyWithRetry(() => import('./components/UserDirectory'));
+const AdminSettings         = lazyWithRetry(() => import('./components/AdminSettings'));
+const AdminPayments         = lazyWithRetry(() => import('./components/AdminPayments'));
+const AdminConversations    = lazyWithRetry(() => import('./components/AdminConversations'));
+const AdminQualityOverride  = lazyWithRetry(() => import('./components/AdminQualityOverride'));
+const AdminReviews          = lazyWithRetry(() => import('./components/AdminReviews'));
+const AdminNotifications    = lazyWithRetry(() => import('./components/AdminNotifications'));
+const SupportDesk           = lazyWithRetry(() => import('./components/SupportDesk'));
+const PublicPrivacyPolicy   = lazyWithRetry(() => import('./components/PublicLegalPages').then(m => ({ default: m.PublicPrivacyPolicy })));
+const PublicTermsOfService  = lazyWithRetry(() => import('./components/PublicLegalPages').then(m => ({ default: m.PublicTermsOfService })));
+const PublicAccountDeletion = lazyWithRetry(() => import('./components/PublicLegalPages').then(m => ({ default: m.PublicAccountDeletion })));
+const PublicLandingPage     = lazyWithRetry(() => import('./components/PublicLandingPage').then(m => ({ default: m.PublicLandingPage })));
+const PublicRefundPolicy    = lazyWithRetry(() => import('./components/PublicLandingPage').then(m => ({ default: m.PublicRefundPolicy })));
 
 function PageLoader() {
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F7F6F2', color: '#166534', fontWeight: 700, fontSize: 14 }}>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#111111', color: '#E5E7EB', fontWeight: 700, fontSize: 14 }}>
       Loading Pooja Admin...
     </div>
   );
@@ -30,39 +99,42 @@ function PageLoader() {
 export default function App() {
   const [auth, setAuth] = useState(() => localStorage.getItem('ps_logged_in') === 'true');
 
-
   return (
     <BrowserRouter>
-      <Suspense fallback={<PageLoader />}>
-        <Routes>
-          {/* Public Legal & Google Play Compliance Routes */}
-          <Route path="/privacy" element={<PublicPrivacyPolicy />} />
-          <Route path="/terms" element={<PublicTermsOfService />} />
-          <Route path="/account-deletion" element={<PublicAccountDeletion />} />
+      <RouteErrorBoundary>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            {/* Public Pricing & Compliance Routes */}
+            <Route path="/pricing" element={<PublicLandingPage initialSection="pricing" />} />
+            <Route path="/contact" element={<PublicLandingPage initialSection="contact" />} />
+            <Route path="/refund-policy" element={<PublicRefundPolicy />} />
+            <Route path="/privacy" element={<PublicPrivacyPolicy />} />
+            <Route path="/terms" element={<PublicTermsOfService />} />
+            <Route path="/account-deletion" element={<PublicAccountDeletion />} />
 
-          <Route path="/admin/login" element={<AdminLogin setAuthenticated={setAuth} />} />
-          
-          <Route element={auth ? <AdminLayout /> : <Navigate to="/admin/login" replace />}>
-            <Route path="/" element={<Navigate to="/admin/dashboard" replace />} />
-            <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
-            <Route path="/admin/dashboard" element={<AdminDashboard />} />
-            <Route path="/admin/reports"   element={<ScanReportsPage />} />
-            <Route path="/admin/trade"     element={<TradeMonitor />} />
-            <Route path="/admin/disputes"  element={<Disputes />} />
-            <Route path="/admin/quality"   element={<AdminQualityOverride />} />
-            <Route path="/admin/directory" element={<UserDirectory />} />
-            <Route path="/admin/payments"  element={<AdminPayments />} />
-            <Route path="/admin/conversations" element={<AdminConversations />} />
-            <Route path="/admin/reviews"    element={<AdminReviews />} />
-            <Route path="/admin/broadcast"  element={<AdminNotifications />} />
-            <Route path="/admin/support"   element={<SupportDesk />} />
-            <Route path="/admin/settings"  element={<AdminSettings />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
-        </Routes>
-      </Suspense>
+            <Route path="/admin/login" element={<AdminLogin setAuthenticated={setAuth} />} />
+            
+            <Route element={auth ? <AdminLayout /> : <Navigate to="/admin/login" replace />}>
+              <Route path="/" element={<Navigate to="/admin/dashboard" replace />} />
+              <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+              <Route path="/admin/dashboard" element={<AdminDashboard />} />
+              <Route path="/admin/reports"   element={<ScanReportsPage />} />
+              <Route path="/admin/trade"     element={<TradeMonitor />} />
+              <Route path="/admin/disputes"  element={<Disputes />} />
+              <Route path="/admin/quality"   element={<AdminQualityOverride />} />
+              <Route path="/admin/directory" element={<UserDirectory />} />
+              <Route path="/admin/payments"  element={<AdminPayments />} />
+              <Route path="/admin/conversations" element={<AdminConversations />} />
+              <Route path="/admin/reviews"    element={<AdminReviews />} />
+              <Route path="/admin/broadcast"  element={<AdminNotifications />} />
+              <Route path="/admin/support"   element={<SupportDesk />} />
+              <Route path="/admin/settings"  element={<AdminSettings />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
+          </Routes>
+        </Suspense>
+      </RouteErrorBoundary>
+      <Analytics />
     </BrowserRouter>
   );
 }
-
-

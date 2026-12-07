@@ -9,6 +9,7 @@ import { useState, useEffect } from 'react';
 import { awsService } from '../services/awsService';
 import { RefreshCw, MapPin } from 'lucide-react';
 import GoogleMap from './common/GoogleMap';
+import { syncWeeklySalesSummary } from '../utils/weeklySalesStats';
 
 const PERIODS = ['24 hours', '7 Days', '30 Days', '12 months'];
 const PERIOD_DAYS = { '24 hours': 1, '7 Days': 7, '30 Days': 30, '12 months': 365 };
@@ -25,16 +26,22 @@ export default function AdminDashboard() {
   const [trades, setTrades]           = useState([]);
   const [inspections, setInspections] = useState([]);
   const [loading, setLoading]         = useState(true);
+  const [mapStatus, setMapStatus]     = useState('loading');
+  const [nowTs]                       = useState(() => Date.now());
 
-  const loadLiveData = async () => {
-    setLoading(true);
+  const fetchLiveData = async () => {
     try {
-      const [tradeData, inspectionData] = await Promise.all([
+      const [tradeData, inspectionData, escrowData] = await Promise.all([
         awsService.fetchTrades(),
         awsService.fetchInspections(),
+        awsService.fetchEscrowPayments().catch(() => []),
       ]);
       setTrades(tradeData || []);
       setInspections(inspectionData || []);
+      syncWeeklySalesSummary({
+        trades: tradeData || [],
+        payments: escrowData || [],
+      });
     } catch (e) {
       console.warn('Dashboard error fetching live AWS data:', e);
       setTrades([]);
@@ -44,11 +51,22 @@ export default function AdminDashboard() {
     }
   };
 
-  useEffect(() => { loadLiveData(); }, []);
+  const loadLiveData = () => {
+    setLoading(true);
+    return fetchLiveData();
+  };
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      if (active) await fetchLiveData();
+    })();
+    return () => { active = false; };
+  }, []);
 
   const computeStats = () => {
     const days = PERIOD_DAYS[period];
-    const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const cutoff = new Date(nowTs - days * 24 * 60 * 60 * 1000);
 
     const filteredTrades = trades.filter(t => t.createdAt ? new Date(t.createdAt) >= cutoff : true);
     const filteredInspections = inspections.filter(i => i.createdAt ? new Date(i.createdAt) >= cutoff : true);
@@ -85,11 +103,11 @@ export default function AdminDashboard() {
   const stats = computeStats();
 
   return (
-    <div className="p-8 space-y-8 bg-slate-50/30 dark:bg-transparent min-h-full">
+    <div className="p-4 md:p-8 space-y-6 md:space-y-8 bg-slate-50/30 dark:bg-transparent min-h-full">
       {/* Header & Filter section */}
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h2 className="text-slate-900 dark:text-white font-black text-3xl tracking-tighter leading-none flex items-center gap-3">
+          <h2 className="text-slate-900 dark:text-white font-black text-2xl md:text-3xl tracking-tighter leading-none flex items-center gap-3">
             Dashboard
             <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
               AWS Live
@@ -99,7 +117,7 @@ export default function AdminDashboard() {
             {loading ? 'Syncing with DynamoDB…' : `${trades.length} trades & ${inspections.length} scans loaded from AWS DynamoDB`}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={loadLiveData}
             disabled={loading}
@@ -108,7 +126,7 @@ export default function AdminDashboard() {
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           </button>
-          <div className="flex gap-1.5 bg-white dark:bg-[#18191c] p-1.5 rounded-xl border border-slate-200 dark:border-white/10 shadow-sm dark:shadow-none">
+          <div className="flex flex-wrap gap-1.5 bg-white dark:bg-[#18191c] p-1.5 rounded-xl border border-slate-200 dark:border-white/10 shadow-sm dark:shadow-none">
             {PERIODS.map(label => (
               <button
                 key={label}
@@ -150,7 +168,7 @@ export default function AdminDashboard() {
         <ImpressionsCard />
       </div>
 
-      {/* Google Maps Live Trading Hubs Card */}
+      {/* Google Maps Live Admin Location Card */}
       <div className="bg-white dark:bg-[#18191c] p-6 rounded-2xl border border-slate-200 dark:border-white/10 shadow-sm">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
@@ -158,20 +176,30 @@ export default function AdminDashboard() {
               <MapPin size={18} />
             </div>
             <div>
-              <h3 className="text-slate-900 dark:text-white font-bold text-base">Active Regional Supply Map</h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400">Live farm locations, buyer hubs & shipment routes in Tamil Nadu</p>
+              <h3 className="text-slate-900 dark:text-white font-bold text-base">Admin Live Location Map</h3>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">Shows your current browser/device GPS location when permitted</p>
             </div>
           </div>
-          <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-            Google Maps Active
+          <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full border ${
+            mapStatus === 'ready'
+              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+              : mapStatus === 'loading'
+              ? 'bg-slate-500/10 text-slate-500 dark:text-zinc-400 border-slate-500/20'
+              : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+          }`}>
+            {mapStatus === 'ready'
+              ? 'Live Location Active'
+              : mapStatus === 'loading'
+              ? 'Locating...'
+              : 'Location Unavailable'}
           </span>
         </div>
-        <GoogleMap 
-          lat={10.9980} 
-          lng={76.9614} 
-          zoom={9} 
-          title="Tamil Nadu B2B Coconut Trading & Scan Network" 
-          height="280px" 
+        <GoogleMap
+          requireLiveLocation={true}
+          zoom={14}
+          title="Admin Live Location"
+          height="280px"
+          onStatusChange={setMapStatus}
         />
       </div>
 

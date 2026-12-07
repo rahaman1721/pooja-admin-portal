@@ -47,7 +47,9 @@ export const getConversationById = (id) => {
                 convo.messages = [...convo.messages, ...newAwsMsgs];
             }
         }
-    } catch(e) {}
+    } catch (err) {
+        console.warn('Chat AWS merge warning:', err);
+    }
 
     return convo;
 };

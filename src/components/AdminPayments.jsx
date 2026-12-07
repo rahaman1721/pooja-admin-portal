@@ -1,13 +1,13 @@
-import { useState, useEffect } from 'react';
-import { Search, Filter, Download, ArrowUpRight, ArrowDownRight, CheckCircle2, Clock, RefreshCw, Loader2, RotateCcw, CreditCard, ShieldCheck, SendHorizontal, Zap } from 'lucide-react';
-import { useTheme } from '../context/ThemeContext';
-import { useToast } from '../context/ToastContext';
+import { useState, useEffect, useRef } from 'react';
+import { Search, Download, CheckCircle2, Clock, RefreshCw, Loader2, RotateCcw, CreditCard, ShieldCheck, SendHorizontal, Zap } from 'lucide-react';
+import { useToast } from '../context/toastContextValue';
 import { awsService } from '../services/awsService';
-import { calculateFees, initiateRefund, createSellerPayout } from '../services/razorpayService';
+import { calculateFees, initiatePhonePeRefund, createSellerPayout, isPhonePeGatewayConfigured } from '../services/phonepeService';
+import { syncWeeklySalesSummary } from '../utils/weeklySalesStats';
 const ESCROW_HOLD_DAYS = 7;
 const ESCROW_HOLD_MS = ESCROW_HOLD_DAYS * 24 * 60 * 60 * 1000;
 
-export function getEscrowHoldStatus(payment) {
+function getEscrowHoldStatus(payment) {
   if (payment.status !== 'held') {
     return { isHeld: false, status: payment.status };
   }
@@ -55,21 +55,23 @@ export function getEscrowHoldStatus(payment) {
 }
 
 export default function AdminPayments() {
-  const dark = useTheme();
   const { addToast } = useToast();
   const [payments, setPayments] = useState([]);
   const [loading, setLoading]   = useState(true);
-  const [fetchError, setFetchError] = useState(false);
+  const [, setFetchError] = useState(false);
   const [search, setSearch]     = useState('');
   const [activeTab, setActiveTab] = useState('all'); // all, escrow, subscriptions, refunds, payouts
+  const tradesRef = useRef([]);
 
-  const fetchPayments = async () => {
-    setLoading(true);
-    setFetchError(false);
+  const loadPaymentData = async () => {
     try {
-      // Primary: real EscrowPayments from AWS
-      const escrowData = await awsService.fetchEscrowPayments();
+      // Primary: real EscrowPayments + Trades from AWS
+      const [escrowData, tradeData] = await Promise.all([
+        awsService.fetchEscrowPayments(),
+        awsService.fetchTrades().catch(() => []),
+      ]);
       const escrow = Array.isArray(escrowData) ? escrowData : [];
+      tradesRef.current = Array.isArray(tradeData) ? tradeData : [];
 
       // Secondary: pull UserProfiles to surface subscription payments
       // (both seller premium + buyer plan subscriptions)
@@ -105,6 +107,8 @@ export default function AdminPayments() {
         if (!merged.find(e => e.id === s.id)) merged.push(s);
       }
       setPayments(merged);
+      setFetchError(false);
+      syncWeeklySalesSummary({ trades: tradesRef.current, payments: merged });
     } catch (e) {
       console.error('AdminPayments fetch error:', e);
       setPayments([]);
@@ -114,8 +118,17 @@ export default function AdminPayments() {
     }
   };
 
+  const fetchPayments = () => {
+    setLoading(true);
+    setFetchError(false);
+    return loadPaymentData();
+  };
+
   useEffect(() => {
-    fetchPayments();
+    let active = true;
+    (async () => {
+      if (active) await loadPaymentData();
+    })();
 
     // AppSync GraphQL WebSocket Subscription (Zero-Polling for Escrow updates)
     const sub = awsService.subscribeToEscrowPayments(
@@ -125,6 +138,7 @@ export default function AdminPayments() {
             // Retain subscription records while updating live escrow records
             const nonEscrow = prev.filter(p => p.type === 'subscription');
             const merged = [...escrowItems, ...nonEscrow];
+            syncWeeklySalesSummary({ trades: tradesRef.current, payments: merged });
             return merged;
           });
         }
@@ -147,7 +161,6 @@ export default function AdminPayments() {
   const totalEscrow    = payments.filter(p => p.status === 'held').reduce((s, p) => s + (p.amount || 0), 0);
   const maturedEscrow  = payments.filter(p => p.status === 'held' && getEscrowHoldStatus(p).isMatured);
   const maturedEscrowTotal = maturedEscrow.reduce((s, p) => s + (p.amount || 0), 0);
-  const pendingPayouts = payments.filter(p => p.status === 'released').reduce((s, p) => s + (p.netSellerAmount || 0), 0);
   const platformFees   = payments.reduce((s, p) => s + (p.platformFee || calculateFees(p.amount || 0).platformFee), 0);
 
   const handleRelease = async (payment) => {
@@ -162,7 +175,7 @@ export default function AdminPayments() {
     try {
       await awsService.updateEscrowStatus(payment.id, 'released');
       setPayments(prev => prev.map(p => p.id === payment.id ? { ...p, status: 'released' } : p));
-      addToast('success', `Payment ₹${payment.amount?.toLocaleString('en-IN')} released to seller via Razorpay!`);
+      addToast('success', `Payment ₹${payment.amount?.toLocaleString('en-IN')} released to seller via PhonePe Escrow!`);
     } catch (err) {
       console.error('[AdminPayments] Release failed:', err);
       addToast('error', `Failed to release payment ₹${payment.amount?.toLocaleString('en-IN')}. Please try again.`);
@@ -170,15 +183,15 @@ export default function AdminPayments() {
   };
 
   const handleRefund = async (payment) => {
-    if (!window.confirm(`Refund ₹${payment.amount?.toLocaleString('en-IN')} via Razorpay to buyer? This cannot be undone.`)) return;
+    if (!window.confirm(`Refund ₹${payment.amount?.toLocaleString('en-IN')} via PhonePe UPI to buyer? This cannot be undone.`)) return;
     try {
-      const result = await initiateRefund(payment.razorpayPaymentId || payment.paymentId, (payment.amount || 0) * 100);
+      const result = await initiatePhonePeRefund(payment.gatewayRef || payment.razorpayPaymentId || payment.paymentId, (payment.amount || 0) * 100);
       await awsService.markEscrowRefunded(payment.id, result.refundId);
       setPayments(prev => prev.map(p => p.id === payment.id ? { ...p, status: 'refunded', refundId: result.refundId } : p));
       addToast('success', `Refund of ₹${payment.amount?.toLocaleString('en-IN')} initiated! Refund ID: ${result.refundId}`);
     } catch (err) {
       console.error('[AdminPayments] Refund failed:', err);
-      addToast('error', `Refund of ₹${payment.amount?.toLocaleString('en-IN')} failed. Please try again.`);
+      addToast('error', err?.message || `Refund of ₹${payment.amount?.toLocaleString('en-IN')} failed. Please try again.`);
     }
   };
 
@@ -199,15 +212,15 @@ export default function AdminPayments() {
         sellerId: payment.sellerId,
       });
       setPayments(prev => prev.map(p => p.id === payment.id ? { ...p, status: 'payout_sent', payoutId: res.payoutId } : p));
-      addToast('success', `Bank Payout initiated via Razorpay! Payout ID: ${res.payoutId}`);
-    } catch {
-      addToast('error', 'Payout trigger failed.');
+      addToast('success', `Bank Payout initiated via PhonePe / IMPS! Payout ID: ${res.payoutId}`);
+    } catch (err) {
+      addToast('error', err?.message || 'Payout trigger failed.');
     }
   };
 
   const handleExport = () => {
     const csv = [
-      ['Payment ID', 'Trade ID', 'Type', 'Buyer', 'Seller', 'Amount', 'Platform Fee', 'Net Seller', 'Razorpay ID', 'Status', 'Date'],
+      ['Payment ID', 'Trade ID', 'Type', 'Buyer', 'Seller', 'Amount', 'Platform Fee', 'Net Seller', 'Gateway Ref', 'Status', 'Date'],
       ...payments.map(p => [
         p.paymentId || p.id,
         p.tradeId || '—',
@@ -217,7 +230,7 @@ export default function AdminPayments() {
         p.amount || 0,
         p.platformFee || calculateFees(p.amount || 0).platformFee,
         p.netSellerAmount || calculateFees(p.amount || 0).netSellerAmount,
-        p.razorpayPaymentId || '—',
+        p.gatewayRef || p.razorpayPaymentId || '—',
         p.status,
         p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-IN') : '',
       ])
@@ -227,9 +240,9 @@ export default function AdminPayments() {
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href     = url;
-    a.download = `pooja-scans-razorpay-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `pooja-scans-escrow-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
-    addToast('success', 'Razorpay Payments CSV exported!');
+    addToast('success', 'Payments & Escrow CSV exported!');
   };
 
   const filtered = payments.filter(p => {
@@ -268,9 +281,13 @@ export default function AdminPayments() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-white/5 pb-8">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-slate-900 dark:text-white font-black text-3xl tracking-tighter leading-none">Payments & Razorpay Hub</h2>
-            <span className="px-2.5 py-1 bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-[10px] uppercase tracking-wider rounded-lg border border-indigo-200 dark:border-indigo-800">
-              Razorpay API Active
+            <h2 className="text-slate-900 dark:text-white font-black text-3xl tracking-tighter leading-none">Payments &amp; Escrow Hub</h2>
+            <span className={`px-2.5 py-1 font-bold text-[10px] uppercase tracking-wider rounded-lg border ${
+              isPhonePeGatewayConfigured()
+                ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+            }`}>
+              {isPhonePeGatewayConfigured() ? 'PhonePe UPI Active' : 'PhonePe KYC Pending'}
             </span>
           </div>
           <p className="text-slate-400 dark:text-zinc-500 text-sm mt-3 font-semibold tracking-wide">
@@ -371,8 +388,8 @@ export default function AdminPayments() {
                 <th className="p-4">Amount</th>
                 <th className="p-4">2% Platform Fee</th>
                 <th className="p-4">Net Seller</th>
-                <th className="p-4">Razorpay Ref</th>
-                <th className="p-4 text-right">Status & Actions</th>
+                <th className="p-4">Gateway Ref</th>
+                <th className="p-4 text-right">Status &amp; Actions</th>
               </tr>
             </thead>
             {loading ? (
@@ -391,7 +408,7 @@ export default function AdminPayments() {
               <tbody>
                 <tr>
                   <td colSpan={8} className="py-16 text-center">
-                    <p className="text-slate-400 dark:text-zinc-500 text-xs font-bold uppercase tracking-widest">No matching Razorpay transactions found.</p>
+                    <p className="text-slate-400 dark:text-zinc-500 text-xs font-bold uppercase tracking-widest">No matching transactions found.</p>
                   </td>
                 </tr>
               </tbody>
@@ -513,7 +530,7 @@ export default function AdminPayments() {
                               onClick={() => handleRefund(p)}
                               className="text-[10px] px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-black uppercase tracking-wider transition-all shadow-sm flex items-center gap-1"
                             >
-                              <RotateCcw size={10} /> Razorpay Refund
+                              <RotateCcw size={10} /> PhonePe Refund
                             </button>
                           )}
                         </div>

@@ -1,4 +1,4 @@
-export const STATUS_COLORS = {
+const STATUS_COLORS = {
   Negotiating: 'bg-yellow-50 text-yellow-700 dark:bg-yellow-500/10 dark:text-yellow-400 border-yellow-200/50 dark:border-yellow-500/20',
   Agreed:      'bg-[#F0FDF4]  text-green-700  dark:bg-[#F0FDF4]0/10  dark:text-green-400  border-green-200/50  dark:border-green-500/20',
   Disputed:    'bg-red-50    text-red-700    dark:bg-red-500/10    dark:text-red-400    border-red-200/50    dark:border-red-500/20',

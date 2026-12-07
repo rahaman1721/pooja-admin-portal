@@ -16,8 +16,7 @@ export default function AdminActivityLog() {
   const [logs, setLogs]       = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const loadLiveLogs = async () => {
-    setLoading(true);
+  const fetchActivityLogs = async () => {
     try {
       const notifications = await awsService.fetchNotifications?.() || [];
 
@@ -71,7 +70,18 @@ export default function AdminActivityLog() {
     }
   };
 
-  useEffect(() => { loadLiveLogs(); }, []);
+  const loadLiveLogs = () => {
+    setLoading(true);
+    return fetchActivityLogs();
+  };
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      if (active) await fetchActivityLogs();
+    })();
+    return () => { active = false; };
+  }, []);
 
   return (
     <div className="bg-white dark:bg-[#141517] border border-slate-200/80 dark:border-white/10 rounded-2xl shadow-sm dark:shadow-2xl overflow-hidden h-full flex flex-col">

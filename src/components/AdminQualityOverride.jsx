@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Search, Loader2, Edit3, Save, CheckCircle, ShieldAlert, CheckSquare, Square, Layers, RefreshCw } from 'lucide-react';
-import { useToast } from '../context/ToastContext';
+import { useToast } from '../context/toastContextValue';
 import { awsService } from '../services/awsService';
 import { awsClient } from '../services/awsService';
 
@@ -37,26 +37,25 @@ export default function AdminQualityOverride() {
   const [batchSaving, setBatchSaving] = useState(false);
   const [showBatchPanel, setShowBatchPanel] = useState(false);
 
-  // ── Load real data from AWS ──
-  const loadReports = async () => {
-    setLoading(true);
-    try {
-      const inspections = await awsService.fetchInspections();
-      if (inspections && inspections.length > 0) {
-        setReports(inspections.map(mapInspection));
-      } else {
-        setReports([]);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const inspections = await awsService.fetchInspections();
+        if (active) setReports(inspections && inspections.length > 0 ? inspections.map(mapInspection) : []);
+      } catch (err) {
+        console.error('[QualityOverride] AWS fetch error:', err);
+        if (active) {
+          addToast('error', 'Failed to load inspection data from AWS.');
+          setReports([]);
+        }
+      } finally {
+        if (active) setLoading(false);
       }
-    } catch (err) {
-      console.error('[QualityOverride] AWS fetch error:', err);
-      addToast('error', 'Failed to load inspection data from AWS.');
-      setReports([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { loadReports(); }, []);
+    })();
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* ── Single edit ── */
   const handleEdit = (r) => {
@@ -108,8 +107,6 @@ export default function AdminQualityOverride() {
     if (selected.size === 0) { addToast('error', 'Select at least one scan to override.'); return; }
     setBatchSaving(true);
     try {
-      const { generateClient } = await import('aws-amplify/api');
-      const client = generateClient();
       const { awsService } = await import('../services/awsService');
       await awsService.createNotification({
         notificationId: `QUALITY-OVERRIDE-${Date.now()}`,

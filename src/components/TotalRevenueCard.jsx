@@ -26,8 +26,7 @@ export default function TotalRevenueCard() {
   ]);
   const navigate = useNavigate();
 
-  const loadLiveData = async () => {
-    setLoading(true);
+  const fetchRevenueData = async () => {
     try {
       const [trades, payments] = await Promise.all([
         awsService.fetchTrades(),
@@ -82,7 +81,18 @@ export default function TotalRevenueCard() {
     }
   };
 
-  useEffect(() => { loadLiveData(); }, []);
+  const loadLiveData = () => {
+    setLoading(true);
+    return fetchRevenueData();
+  };
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      if (active) await fetchRevenueData();
+    })();
+    return () => { active = false; };
+  }, []);
 
   return (
     <div className="relative rounded-3xl p-6 backdrop-blur-xl bg-white/70 dark:bg-[#16171a]/80 border border-white/60 dark:border-white/10 shadow-[0_8px_32px_0_rgba(31,38,135,0.06)] flex flex-col justify-between overflow-hidden">
@@ -127,7 +137,7 @@ export default function TotalRevenueCard() {
 
       <div className="relative z-10 mt-4 pt-4 border-t border-slate-200/60 dark:border-white/5">
         <p className="text-slate-400 dark:text-zinc-500 text-[10px] font-extrabold tracking-widest uppercase mb-2.5">Top Categories (Trades)</p>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {categories.map(({ label, val }) => (
             <div key={label} className="text-center p-2 rounded-2xl bg-white/50 dark:bg-white/5 border border-white/80 dark:border-white/5 shadow-sm">
               <p className="text-slate-900 dark:text-white text-sm font-black">{val || 0}</p>

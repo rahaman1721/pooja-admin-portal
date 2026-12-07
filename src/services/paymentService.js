@@ -1,8 +1,8 @@
 /**
  * paymentService.js
- * Central payment recording service for Pooja Scans AI.
+ * Central PhonePe Business / UPI payment recording service for Pooja Scans AI.
  *
- * ALL Razorpay payments (trades, subscriptions, refunds) must call
+ * ALL PhonePe payments (trades, subscriptions, refunds) must call
  * recordPaymentToAdmin() on success so the admin panel can see them.
  *
  * Storage:
@@ -20,11 +20,13 @@ function appendToStorage(key, record) {
         const existing = JSON.parse(localStorage.getItem(key) || '[]');
         existing.unshift(record); // newest first
         localStorage.setItem(key, JSON.stringify(existing.slice(0, 500)));
-    } catch {}
+    } catch (err) {
+        console.warn('Payment storage write warning:', err);
+    }
 }
 
 /**
- * Record a completed Razorpay payment to all admin stores.
+ * Record a completed PhonePe / UPI payment to all admin stores.
  *
  * @param {Object} p
  * @param {'trade'|'subscription'|'refund'} p.type

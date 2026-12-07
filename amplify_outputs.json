@@ -13,8 +13,7 @@
       "phone_number"
     ],
     "user_verification_types": [
-      "email",
-      "phone_number"
+      "email"
     ],
     "groups": [
       {
@@ -167,6 +166,27 @@
               "isRequired": false,
               "attributes": []
             },
+            "subscriptionPlan": {
+              "name": "subscriptionPlan",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false,
+              "attributes": []
+            },
+            "activeSessions": {
+              "name": "activeSessions",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false,
+              "attributes": []
+            },
+            "accountCreatedMonth": {
+              "name": "accountCreatedMonth",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false,
+              "attributes": []
+            },
             "createdAt": {
               "name": "createdAt",
               "isArray": false,
@@ -217,6 +237,13 @@
                       "update",
                       "delete",
                       "read"
+                    ]
+                  },
+                  {
+                    "allow": "public",
+                    "provider": "identityPool",
+                    "operations": [
+                      "create"
                     ]
                   }
                 ]
@@ -406,6 +433,14 @@
                     ]
                   },
                   {
+                    "allow": "private",
+                    "operations": [
+                      "read",
+                      "create",
+                      "update"
+                    ]
+                  },
+                  {
                     "groupClaim": "cognito:groups",
                     "provider": "userPools",
                     "allow": "groups",
@@ -416,6 +451,13 @@
                       "create",
                       "update",
                       "delete",
+                      "read"
+                    ]
+                  },
+                  {
+                    "allow": "public",
+                    "provider": "identityPool",
+                    "operations": [
                       "read"
                     ]
                   }
@@ -582,6 +624,14 @@
                       "update",
                       "delete",
                       "read"
+                    ]
+                  },
+                  {
+                    "allow": "private",
+                    "operations": [
+                      "read",
+                      "create",
+                      "update"
                     ]
                   },
                   {
@@ -820,6 +870,7 @@
                     "allow": "public",
                     "provider": "identityPool",
                     "operations": [
+                      "create",
                       "read"
                     ]
                   }
@@ -945,6 +996,13 @@
                       "update",
                       "delete",
                       "read"
+                    ]
+                  },
+                  {
+                    "allow": "public",
+                    "provider": "identityPool",
+                    "operations": [
+                      "create"
                     ]
                   }
                 ]
@@ -1082,6 +1140,14 @@
                       "update",
                       "delete",
                       "read"
+                    ]
+                  },
+                  {
+                    "allow": "private",
+                    "operations": [
+                      "read",
+                      "create",
+                      "update"
                     ]
                   },
                   {
@@ -1246,6 +1312,14 @@
                     ]
                   },
                   {
+                    "allow": "private",
+                    "operations": [
+                      "read",
+                      "create",
+                      "update"
+                    ]
+                  },
+                  {
                     "groupClaim": "cognito:groups",
                     "provider": "userPools",
                     "allow": "groups",
@@ -1257,6 +1331,13 @@
                       "update",
                       "delete",
                       "read"
+                    ]
+                  },
+                  {
+                    "allow": "public",
+                    "provider": "identityPool",
+                    "operations": [
+                      "create"
                     ]
                   }
                 ]
@@ -1276,6 +1357,7 @@
           "values": [
             "buyer",
             "seller",
+            "guest",
             "admin"
           ]
         },
@@ -1370,6 +1452,23 @@
               "delete"
             ]
           },
+          "inspections/guest/*": {
+            "guest": [
+              "get",
+              "list",
+              "write"
+            ],
+            "authenticated": [
+              "get",
+              "list"
+            ],
+            "groupsadmin": [
+              "get",
+              "list",
+              "write",
+              "delete"
+            ]
+          },
           "reports/${cognito-identity.amazonaws.com:sub}/*": {
             "entityidentity": [
               "get",
@@ -1378,6 +1477,19 @@
             ]
           },
           "reports/*": {
+            "groupsadmin": [
+              "get",
+              "list",
+              "write",
+              "delete"
+            ]
+          },
+          "reports/guest/*": {
+            "guest": [
+              "get",
+              "list",
+              "write"
+            ],
             "groupsadmin": [
               "get",
               "list",

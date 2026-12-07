@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Sun, Moon, Bell, X, CheckCheck, Wifi, WifiOff } from 'lucide-react';
+import { Sun, Moon, Bell, X, CheckCheck, Wifi, WifiOff, Menu } from 'lucide-react';
 import { awsClient } from '../services/awsService';
 
 const READ_NOTIFS_KEY = 'ps_read_notif_ids';
@@ -44,7 +44,7 @@ const formatNotif = (n, i, readIds) => {
   };
 };
 
-export default function AdminHeader({ title, dark, setDark }) {
+export default function AdminHeader({ title, dark, setDark, onMenuClick }) {
   const [showNotif, setShowNotif]   = useState(false);
   const [notifs, setNotifs]         = useState([]);
   const [connected, setConnected]   = useState(false); // real-time status
@@ -114,7 +114,7 @@ export default function AdminHeader({ title, dark, setDark }) {
     return () => {
       cancelled = true;
       if (subRef.current) {
-        try { subRef.current.unsubscribe(); } catch (_) {}
+        try { subRef.current.unsubscribe(); } catch (err) { console.debug('Header subscription unsubscribe ignored:', err); }
         subRef.current = null;
       }
       if (pollInterval) clearInterval(pollInterval);
@@ -144,8 +144,20 @@ export default function AdminHeader({ title, dark, setDark }) {
   };
 
   return (
-    <header className="h-14 border-b border-slate-200 dark:border-white/5 flex items-center justify-between px-6 flex-shrink-0 bg-white dark:bg-[#111111] transition-colors">
-      <h2 className="text-slate-800 dark:text-white font-semibold text-base">{title}</h2>
+    <header className="h-14 border-b border-slate-200 dark:border-white/5 flex items-center justify-between px-4 md:px-6 flex-shrink-0 bg-white dark:bg-[#111111] transition-colors">
+      <div className="flex items-center gap-3 min-w-0">
+        {onMenuClick && (
+          <button
+            type="button"
+            onClick={onMenuClick}
+            aria-label="Open navigation menu"
+            className="lg:hidden p-2 rounded-xl bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors"
+          >
+            <Menu size={18} />
+          </button>
+        )}
+        <h2 className="text-slate-800 dark:text-white font-semibold text-base truncate">{title}</h2>
+      </div>
 
       <div className="flex items-center gap-2">
         {/* Theme toggle */}
@@ -182,7 +194,7 @@ export default function AdminHeader({ title, dark, setDark }) {
           </button>
 
           {showNotif && (
-            <div className="absolute right-0 mt-2 w-80 bg-[#16171a] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden text-white">
+            <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-80 bg-[#16171a] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden text-white">
               {/* Header */}
               <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-[#1a1b1f]">
                 <div className="flex items-center gap-2">

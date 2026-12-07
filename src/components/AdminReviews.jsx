@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Star, Trash2, ShieldAlert, Search, Loader2, RefreshCw } from 'lucide-react';
-import { useToast } from '../context/ToastContext';
+import { useToast } from '../context/toastContextValue';
 import { awsService } from '../services/awsService';
 import { awsClient } from '../services/awsService';
 
@@ -25,8 +25,7 @@ export default function AdminReviews() {
   const [search, setSearch]     = useState('');
 
   /* ── Fetch real reviews from AWS Trades ── */
-  const loadReviews = async () => {
-    setLoading(true);
+  const fetchReviewsData = async () => {
     try {
       const trades = await awsService.fetchTrades();
       // Only include trades that have an actual rating or review
@@ -43,7 +42,33 @@ export default function AdminReviews() {
     }
   };
 
-  useEffect(() => { loadReviews(); }, []);
+  const loadReviews = () => {
+    setLoading(true);
+    return fetchReviewsData();
+  };
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const trades = await awsService.fetchTrades();
+        const rated = (trades || []).filter(t =>
+          t.rating != null || t.buyerRating != null || t.review || t.buyerReview || t.comment || t.feedback
+        );
+        if (active) setReviews(rated.map(mapTradeToReview));
+      } catch (err) {
+        console.error('[AdminReviews] AWS fetch error:', err);
+        if (active) {
+          addToast('error', 'Failed to load reviews from AWS.');
+          setReviews([]);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* ── Delete: clear review fields on the Trade record ── */
   const handleDelete = async (id) => {

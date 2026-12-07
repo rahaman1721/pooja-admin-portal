@@ -1,37 +1,38 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LayoutDashboard, FolderOpen, BarChart2, Users, HeadphonesIcon, Settings, Search, CreditCard, LogOut, MessageSquare, Scale, BellRing, Star, Bot } from 'lucide-react';
+import authStorage from '../utils/authStorage';
+import { Search, LogOut, X } from 'lucide-react';
+import { mainNav, helpNav } from '../constants/adminNav';
 
-export const mainNav = [
-  { label: 'Dashboard',       icon: LayoutDashboard, path: '/admin/dashboard'      },
-  { label: 'Scan Reports',    icon: FolderOpen,      path: '/admin/reports'        },
-  { label: 'Trade Monitor',   icon: BarChart2,       path: '/admin/trade'          },
-  { label: 'Disputes',        icon: Scale,           path: '/admin/disputes'       },
-  { label: 'Quality Override',icon: Bot,             path: '/admin/quality'        },
-  { label: 'Users',           icon: Users,           path: '/admin/directory'      },
-  { label: 'Payments',        icon: CreditCard,      path: '/admin/payments'       },
-  { label: 'Conversations',   icon: MessageSquare,   path: '/admin/conversations'  },
-  { label: 'Reviews',         icon: Star,            path: '/admin/reviews'        },
-];
-
-export const helpNav = [
-  { label: 'Broadcast',    icon: BellRing,       path: '/admin/broadcast' },
-  { label: 'Support Desk', icon: HeadphonesIcon, path: '/admin/support'  },
-  { label: 'Settings',     icon: Settings,       path: '/admin/settings' },
-];
-
-export default function AdminSidebar({ dark, active }) {
+export default function AdminSidebar({ dark, active, mobileOpen = false, onClose }) {
   const navigate = useNavigate();
+  const [consoleQuery, setConsoleQuery] = useState('');
 
-  const sidebarCls = dark 
-    ? 'bg-[#121315] border-white/10 text-white' 
+  const allNavItems = [...mainNav, ...helpNav];
+  const normalizedQ = consoleQuery.trim().toLowerCase();
+  const matchedNav = normalizedQ
+    ? allNavItems.filter(item =>
+        item.label.toLowerCase().includes(normalizedQ) ||
+        item.path.toLowerCase().includes(normalizedQ)
+      )
+    : [];
+
+  const goToPath = (path) => {
+    navigate(path);
+    setConsoleQuery('');
+    onClose?.();
+  };
+
+  const sidebarCls = dark
+    ? 'bg-[#121315] border-white/10 text-white'
     : 'bg-[#FAF9F6] border-[#EDEAE0] text-slate-900 shadow-sm';
 
-  const navText = dark 
-    ? 'text-zinc-300 hover:text-white hover:bg-white/5 font-semibold' 
+  const navText = dark
+    ? 'text-zinc-300 hover:text-white hover:bg-white/5 font-semibold'
     : 'text-slate-800 hover:text-slate-950 hover:bg-[#F0EEE6] font-bold';
 
-  const navActive = dark 
-    ? 'bg-white/10 text-white font-bold' 
+  const navActive = dark
+    ? 'bg-white/10 text-white font-bold'
     : 'bg-[#E8E4D8] text-slate-950 font-black border border-[#D5D0C0] shadow-sm';
 
   const logoBg = dark ? 'bg-white text-black' : 'bg-indigo-600 text-white';
@@ -40,7 +41,8 @@ export default function AdminSidebar({ dark, active }) {
     const isActive = active === path;
     return (
       <button
-        onClick={() => navigate(path)}
+        type="button"
+        onClick={() => goToPath(path)}
         className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all ${isActive ? navActive : navText}`}
       >
         <Icon size={17} className={isActive ? (dark ? 'text-white' : 'text-indigo-700') : (dark ? 'text-zinc-400' : 'text-slate-700')} />
@@ -49,25 +51,62 @@ export default function AdminSidebar({ dark, active }) {
     );
   };
 
-  return (
-    <aside className={`w-56 flex-shrink-0 flex flex-col border-r transition-colors ${sidebarCls}`}>
+  const renderInner = (isDrawer = false) => (
+    <aside className={`w-60 lg:w-56 h-full flex-shrink-0 flex flex-col border-r transition-colors ${sidebarCls}`}>
       {/* Brand Header */}
-      <div className="px-5 pt-6 pb-5 flex items-center gap-3">
-        <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-black text-sm shadow-md ${logoBg}`}>
-          P
-        </div>
-        <span className="font-extrabold text-base tracking-tight text-slate-900 dark:text-white">Pooja Admin</span>
+      <div className="px-5 pt-6 pb-5 flex items-center justify-between gap-3">
+        <button type="button" onClick={() => goToPath('/admin/dashboard')} className="flex items-center gap-3 text-left">
+          <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-black text-sm shadow-md ${logoBg}`}>
+            P
+          </div>
+          <span className="font-extrabold text-base tracking-tight text-slate-900 dark:text-white">Pooja Admin</span>
+        </button>
+        {isDrawer && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close navigation menu"
+            className="lg:hidden p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10"
+          >
+            <X size={16} />
+          </button>
+        )}
       </div>
 
       {/* Search Console */}
-      <div className="px-4 mb-4">
+      <div className="px-4 mb-4 relative">
         <div className={`flex items-center gap-2 rounded-xl px-3.5 py-2 border ${dark ? 'bg-white/5 border-white/10' : 'bg-white border-[#EDEAE0] shadow-sm'}`}>
-          <Search size={14} className={dark ? "text-zinc-400" : "text-slate-600"} />
-          <input 
-            placeholder="Search console..." 
-            className={`bg-transparent text-xs outline-none w-full font-bold ${dark ? 'text-white placeholder-zinc-500' : 'text-slate-900 placeholder-slate-500'}`} 
+          <Search size={14} className={dark ? 'text-zinc-400' : 'text-slate-600'} />
+          <input
+            value={consoleQuery}
+            onChange={e => setConsoleQuery(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && matchedNav.length > 0) {
+                goToPath(matchedNav[0].path);
+              }
+            }}
+            placeholder="Search console..."
+            className={`bg-transparent text-xs outline-none w-full font-bold ${dark ? 'text-white placeholder-zinc-500' : 'text-slate-900 placeholder-slate-500'}`}
           />
         </div>
+        {normalizedQ && (
+          <div className="mt-1.5 rounded-xl border border-white/10 bg-[#1a1b1f] shadow-xl overflow-hidden">
+            {matchedNav.length === 0 ? (
+              <p className="px-3 py-2 text-[11px] text-zinc-400">No matching section</p>
+            ) : (
+              matchedNav.map(item => (
+                <button
+                  key={item.path}
+                  type="button"
+                  onClick={() => goToPath(item.path)}
+                  className="w-full text-left px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-indigo-600/30 hover:text-white transition-colors"
+                >
+                  {item.label}
+                </button>
+              ))
+            )}
+          </div>
+        )}
       </div>
 
       {/* Navigation Sections */}
@@ -89,7 +128,8 @@ export default function AdminSidebar({ dark, active }) {
 
       {/* Footer Profile & Logout */}
       <div className={`mt-auto px-4 py-5 border-t ${dark ? 'border-white/5 bg-[#16171a]' : 'border-[#EDEAE0] bg-[#F5F4EE]'}`}>
-        <button 
+        <button
+          type="button"
           onClick={() => {
             if (typeof authStorage !== 'undefined' && authStorage.clearSession) {
               authStorage.clearSession();
@@ -106,7 +146,6 @@ export default function AdminSidebar({ dark, active }) {
           <span>LOG OUT</span>
         </button>
 
-        
         <div className="flex items-center gap-3">
           <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-xs font-black ${dark ? 'bg-white/10 text-white' : 'bg-slate-300 text-slate-900'}`}>
             AD
@@ -118,5 +157,20 @@ export default function AdminSidebar({ dark, active }) {
         </div>
       </div>
     </aside>
+  );
+
+  return (
+    <>
+      {/* Desktop persistent sidebar */}
+      <div className="hidden lg:flex h-full">{renderInner(false)}</div>
+
+      {/* Mobile / Tablet slide-over drawer */}
+      {mobileOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+          <div className="relative z-10 h-full">{renderInner(true)}</div>
+        </div>
+      )}
+    </>
   );
 }

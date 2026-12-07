@@ -1,13 +1,17 @@
-import { useState } from 'react';
-import { X, Phone, Mail, MapPin, Calendar, Shield, FileText, Plus, Copy, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
-import { useToast } from '../context/ToastContext';
+import { useState, useEffect } from 'react';
+import { X, Phone, Mail, MapPin, Calendar, Shield, FileText, Plus, Copy, Trash2, AlertTriangle, Loader2, ExternalLink, Building2 } from 'lucide-react';
+import { useToast } from '../context/toastContextValue';
 import { awsService } from '../services/awsService';
 
 const AVATAR_COLORS = ['#6366f1', '#8B5CF6', '#16A34A', '#F59E0B', '#EF4444', '#ec4899'];
 
 const ROLE_BADGE = {
+  SELLER: 'bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20',
+  BUYER:  'bg-blue-50 text-blue-700 border-blue-100 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20',
+  GUEST:  'bg-orange-50 text-orange-700 border-orange-100 dark:bg-orange-500/10 dark:text-orange-400 dark:border-orange-500/20',
   Seller: 'bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20',
-  Buyer:  'bg-blue-50   text-blue-700   border-blue-100   dark:bg-blue-500/10   dark:text-blue-400   dark:border-blue-500/20',
+  Buyer:  'bg-blue-50 text-blue-700 border-blue-100 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20',
+  Guest:  'bg-orange-50 text-orange-700 border-orange-100 dark:bg-orange-500/10 dark:text-orange-400 dark:border-orange-500/20',
 };
 
 /* ── Danger Confirm Modal ─────────────────────────────────────── */
@@ -91,15 +95,43 @@ export default function UserDetailModal({ user, onClose, colorIndex, isBlocked, 
   const [notes, setNotes] = useState(user.notes || []);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [geocoded, setGeocoded] = useState(null);
 
   const { addToast } = useToast();
+
+  const locText = String(user.location || '').trim();
+  const hasExplicitCoords = Boolean(user.coords?.[0] && user.coords?.[1]);
+  const resolvedCoords = hasExplicitCoords
+    ? user.coords
+    : (geocoded && geocoded.locKey === locText ? geocoded.coords : null);
+
+  useEffect(() => {
+    if (hasExplicitCoords || !locText || /^(location pending|n\/a|—|unknown)$/i.test(locText)) {
+      return;
+    }
+    let cancelled = false;
+    fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(locText)}`, {
+      headers: { Accept: 'application/json' },
+    })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((rows) => {
+        if (cancelled) return;
+        const first = Array.isArray(rows) ? rows[0] : null;
+        const lat = first ? parseFloat(first.lat) : NaN;
+        const lon = first ? parseFloat(first.lon) : NaN;
+        if (Number.isFinite(lat) && Number.isFinite(lon)) {
+          setGeocoded({ locKey: locText, coords: [lat, lon] });
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [hasExplicitCoords, locText]);
 
   const addNote = async () => {
     if (!newNote.trim()) return;
     const now = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     const noteObj = { date: now, text: newNote.trim() };
     setNotes(prev => [noteObj, ...prev]);
-    user.notes = [noteObj, ...(user.notes || [])];
     setNewNote('');
     try {
       await awsService.createNotification({
@@ -160,8 +192,8 @@ export default function UserDetailModal({ user, onClose, colorIndex, isBlocked, 
                   {isBlocked && <span className="bg-red-500 text-white text-[9px] px-1.5 py-0.5 rounded font-black uppercase tracking-widest">Blocked</span>}
                 </div>
                 <div className="flex items-center gap-2 mt-1">
-                  <span className={`text-[10px] px-2.5 py-0.5 rounded-lg font-black uppercase tracking-widest border ${ROLE_BADGE[user.title]}`}>{user.title}</span>
-                  <span className="text-slate-400 dark:text-zinc-600 text-[10px] font-bold uppercase tracking-widest leading-none bg-slate-100 dark:bg-white/5 px-2 py-1 rounded">ID: {user.id}</span>
+                  <span className={`text-[10px] px-2.5 py-0.5 rounded-lg font-black uppercase tracking-widest border ${ROLE_BADGE[user.role || user.title] || ROLE_BADGE.Guest}`}>{user.role || user.title || 'USER'}</span>
+                  <span className="text-slate-400 dark:text-zinc-600 text-[10px] font-bold uppercase tracking-widest leading-none bg-slate-100 dark:bg-white/5 px-2 py-1 rounded">ID: {user.userId || user.id}</span>
                 </div>
               </div>
             </div>
@@ -182,15 +214,37 @@ export default function UserDetailModal({ user, onClose, colorIndex, isBlocked, 
             </div>
           </div>
 
-          {/* Seller stats */}
-          {user.title === 'Seller' && (
-            <div className="grid grid-cols-3 gap-3 p-6 border-b border-slate-100 dark:border-white/5">
-              {[{ label: 'Total Scans', value: user.totalScans }, { label: 'Total Batches', value: user.totalBatches }, { label: 'Avg Score', value: user.avgScore ? `${user.avgScore}%` : (user.averageScore ? `${user.averageScore}%` : 'N/A') }].map(({ label, value }) => (
-                <div key={label} className="bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5 rounded-2xl p-4 text-center">
-                  <p className="text-slate-900 dark:text-white text-2xl font-black tracking-tight">{value}</p>
-                  <p className="text-slate-400 dark:text-zinc-500 text-[10px] font-bold uppercase tracking-widest mt-1">{label}</p>
+          {/* Scan & Trade Activity */}
+          {(user.title === 'Seller' || user.role === 'SELLER' || (user.totalScans ?? 0) > 0) && (
+            <div className="p-6 border-b border-slate-100 dark:border-white/5 space-y-4">
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { label: 'Total Scans', value: user.totalScans ?? 0 },
+                  { label: 'Total Batches', value: user.totalBatches ?? 0 },
+                  { label: 'Avg Score', value: user.avgScore != null ? `${user.avgScore}%` : (user.averageScore ? `${user.averageScore}%` : 'N/A') },
+                ].map(({ label, value }) => (
+                  <div key={label} className="bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5 rounded-2xl p-4 text-center">
+                    <p className="text-slate-900 dark:text-white text-2xl font-black tracking-tight">{value}</p>
+                    <p className="text-slate-400 dark:text-zinc-500 text-[10px] font-bold uppercase tracking-widest mt-1">{label}</p>
+                  </div>
+                ))}
+              </div>
+              {Array.isArray(user.scans) && user.scans.length > 0 && (
+                <div>
+                  <p className="text-slate-400 dark:text-zinc-500 text-[10px] font-black uppercase tracking-widest mb-2">Recent Scans</p>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                    {user.scans.slice(0, 5).map((s, idx) => (
+                      <div key={s.inspectionId || s.id || idx} className="flex items-center justify-between text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-100 dark:border-white/5">
+                        <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-zinc-300 truncate">{s.inspectionId || s.id}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-[10px] text-slate-400 dark:text-zinc-500">{s.location || '—'}</span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-500/15 text-orange-500">{s.qualityScore ?? 0}%</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              ))}
+              )}
             </div>
           )}
 
@@ -199,17 +253,19 @@ export default function UserDetailModal({ user, onClose, colorIndex, isBlocked, 
             <p className="text-slate-400 dark:text-zinc-600 text-[10px] font-black uppercase tracking-[0.2em] mb-4">Personal Profile</p>
             <div className="space-y-1">
               {[
-                { icon: Phone, label: 'Phone Number', value: user.phone },
-                { icon: Mail, label: 'Email Address', value: user.email },
-                { icon: MapPin, label: 'Registration Area', value: user.location },
-                { icon: Calendar, label: 'Signup Timestamp', value: user.signupDate },
+                { icon: Phone, label: 'Phone Number', value: user.phone || '—' },
+                { icon: Mail, label: 'Email Address', value: user.email || '—' },
+                ...(user.businessName ? [{ icon: Building2, label: 'Business / Farm', value: user.businessName }] : []),
+                ...(user.gstNumber ? [{ icon: FileText, label: 'GST Number', value: user.gstNumber }] : []),
+                { icon: MapPin, label: 'Registration Area', value: user.location || 'Location Pending' },
+                { icon: Calendar, label: 'Signup Timestamp', value: user.signupDate || user.joined || '—' },
               ].map(({ icon: Icon, label, value }) => (
                 <div key={label} className="flex items-center justify-between py-3 px-1 hover:bg-slate-50 dark:hover:bg-white/[0.02] rounded-xl transition-colors">
                   <div className="flex items-center gap-3 text-slate-500 dark:text-zinc-500">
                     <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-white/5 flex items-center justify-center"><Icon size={14} /></div>
                     <span className="text-xs font-bold">{label}</span>
                   </div>
-                  <span className="text-slate-900 dark:text-zinc-200 text-xs font-black tracking-tight">{value}</span>
+                  <span className="text-slate-900 dark:text-zinc-200 text-xs font-black tracking-tight text-right max-w-[58%] break-words">{value}</span>
                 </div>
               ))}
             </div>
@@ -217,32 +273,53 @@ export default function UserDetailModal({ user, onClose, colorIndex, isBlocked, 
 
           {/* Map */}
           <div className="border-b border-slate-100 dark:border-white/5">
-            <div className="px-6 pt-5 pb-2 flex items-start justify-between">
+            <div className="px-6 pt-5 pb-2 flex items-start justify-between gap-3">
               <div>
-                <p className="text-slate-400 dark:text-zinc-600 text-[10px] font-black uppercase tracking-[0.2em] mb-3">Geographic Location</p>
-                <p className="text-slate-900 dark:text-white text-sm font-bold mb-3">{user.location}</p>
+                <p className="text-slate-400 dark:text-zinc-600 text-[10px] font-black uppercase tracking-[0.2em] mb-2">Geographic Location</p>
+                <p className="text-slate-900 dark:text-white text-sm font-bold mb-2">{user.location || 'Location Pending'}</p>
+                {resolvedCoords && (
+                  <p className="text-[11px] font-mono text-slate-400 dark:text-zinc-500">
+                    {resolvedCoords[0].toFixed(4)}°N, {resolvedCoords[1].toFixed(4)}°E
+                  </p>
+                )}
               </div>
-              <button
-                onClick={() => { navigator.clipboard.writeText(`${user.coords?.[0]}, ${user.coords?.[1]}`); addToast('success', 'Coordinates copied to clipboard'); }}
-                className="p-2 rounded-xl bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-zinc-400 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors"
-                title="Copy GPS Coordinates"
-              >
-                <Copy size={14} />
-              </button>
+              <div className="flex items-center gap-2">
+                {user.location && user.location !== 'Location Pending' && (
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(resolvedCoords ? `${resolvedCoords[0]},${resolvedCoords[1]}` : user.location)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-2 rounded-xl bg-orange-500/10 text-orange-500 hover:bg-orange-500/20 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                  >
+                    <ExternalLink size={12} /> Maps
+                  </a>
+                )}
+                <button
+                  onClick={() => {
+                    const txt = resolvedCoords ? `${resolvedCoords[0].toFixed(5)}, ${resolvedCoords[1].toFixed(5)} (${user.location})` : (user.location || 'Location Pending');
+                    navigator.clipboard.writeText(txt);
+                    addToast('success', 'Location copied to clipboard');
+                  }}
+                  className="p-2 rounded-xl bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-zinc-400 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors"
+                  title="Copy Location"
+                >
+                  <Copy size={14} />
+                </button>
+              </div>
             </div>
-            <div className="overflow-hidden" style={{ height: 180 }}>
-              {(user.coords?.[0] && user.coords?.[1]) ? (
+            <div className="overflow-hidden mt-2" style={{ height: 190 }}>
+              {resolvedCoords ? (
                 <iframe
-                  key={user.id}
+                  key={`${user.id}-${resolvedCoords[0]}`}
                   title={`Map for ${user.name}`}
-                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${user.coords[1] - 0.02},${user.coords[0] - 0.02},${user.coords[1] + 0.02},${user.coords[0] + 0.02}&layer=mapnik&marker=${user.coords[0]},${user.coords[1]}`}
-                  style={{ width: '100%', height: 250, border: 'none', marginTop: 0, filter: 'brightness(0.85) contrast(1.1) grayscale(0.2)' }}
+                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${resolvedCoords[1] - 0.04},${resolvedCoords[0] - 0.04},${resolvedCoords[1] + 0.04},${resolvedCoords[0] + 0.04}&layer=mapnik&marker=${resolvedCoords[0]},${resolvedCoords[1]}`}
+                  style={{ width: '100%', height: 220, border: 'none', marginTop: 0, filter: 'brightness(0.92) contrast(1.05)' }}
                 />
               ) : (
-                <div style={{ height: 180, background: 'rgba(100,116,139,0.08)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                <div style={{ height: 190, background: 'rgba(100,116,139,0.08)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                   <span style={{ fontSize: 28 }}>📍</span>
-                  <span style={{ color: '#94a3b8', fontSize: 13, fontWeight: 600 }}>No Location Data</span>
-                  <span style={{ color: '#cbd5e1', fontSize: 11 }}>User has not shared GPS coordinates</span>
+                  <span style={{ color: '#94a3b8', fontSize: 13, fontWeight: 600 }}>{user.location && user.location !== 'Location Pending' ? user.location : 'Location Pending'}</span>
+                  <span style={{ color: '#cbd5e1', fontSize: 11 }}>Exact GPS coordinates will appear once user scans or grants GPS</span>
                 </div>
               )}
             </div>

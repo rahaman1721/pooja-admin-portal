@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useToast } from '../context/ToastContext';
+import { useToast } from '../context/toastContextValue';
 import { AlertCircle, FileText, Download, ShieldAlert, RefreshCw, Loader2, MessageSquare, Send, CheckCircle2, Clock, DollarSign, ShieldCheck, Gavel, UserCheck, UserX } from 'lucide-react';
 import { awsService } from '../services/awsService';
 import { getConversationById } from '../utils/chatUtils';
@@ -35,15 +35,12 @@ export default function TradeMonitor() {
   const [disputeNote, setDisputeNote] = useState('');
   const { addToast } = useToast();
 
-  const fetchTrades = async () => {
-    setLoading(true);
+  const fetchTradesData = async () => {
     try {
       const data = await awsService.fetchTrades();
       if (data && data.length > 0) {
         setTrades(data);
-        if (!selectedId || !data.find(t => t.id === selectedId)) {
-          setSelectedId(data[0].id);
-        }
+        setSelectedId(prev => (prev && data.find(t => t.id === prev)) ? prev : data[0].id);
       } else {
         setTrades([]);
       }
@@ -55,6 +52,11 @@ export default function TradeMonitor() {
     }
   };
 
+  const fetchTrades = () => {
+    setLoading(true);
+    return fetchTradesData();
+  };
+
   const handleResolveDispute = async (tradeId, resolution) => {
     setResolving(true);
     try {
@@ -62,7 +64,7 @@ export default function TradeMonitor() {
       addToast('success', `Dispute resolved — ${resolution === 'refund_buyer' ? 'Buyer will be refunded' : 'Seller payment released'}`);
       setDisputeNote('');
       await fetchTrades();
-    } catch(e) {
+    } catch (_e) {
       addToast('error', 'Failed to resolve dispute. Try again.');
     } finally {
       setResolving(false);
@@ -70,7 +72,10 @@ export default function TradeMonitor() {
   };
 
   useEffect(() => {
-    fetchTrades();
+    let active = true;
+    (async () => {
+      if (active) await fetchTradesData();
+    })();
 
     // AppSync GraphQL WebSocket Subscription (Zero-Polling)
     const sub = awsService.subscribeToTrades(
@@ -96,33 +101,53 @@ export default function TradeMonitor() {
   const selected = trades.find(t => t.id === selectedId) || trades[0];
   const chatId = selected?.conversationId || selected?.id ? `trade-${selected.id}` : null;
 
-  const loadLiveChat = async () => {
-    if (!selected) return;
-    const convoId = chatId;
-    if (!convoId) {
-      setChatMessages([]);
-      return;
-    }
+  const fetchLiveChatMessages = async (convoId) => {
+    if (!convoId) return [];
     const convo = getConversationById(convoId);
     const awsMsgs = await awsService.fetchLiveChatsForTrade(convoId);
-    
     let combined = convo && convo.messages ? [...convo.messages] : [];
     if (awsMsgs && awsMsgs.length > 0) {
       const ids = new Set(combined.map(m => m.id));
       awsMsgs.forEach(m => { if (!ids.has(m.id)) combined.push(m); });
     }
-    setChatMessages(combined);
+    return combined;
+  };
+
+  const loadLiveChat = async () => {
+    if (!selected) return;
+    if (!chatId) {
+      setChatMessages([]);
+      return;
+    }
+    setChatMessages(await fetchLiveChatMessages(chatId));
   };
 
   useEffect(() => {
-    loadLiveChat();
-    const handleUpdate = () => loadLiveChat();
+    if (!selectedId) return;
+    const activeTrade = trades.find(t => t.id === selectedId) || trades[0];
+    const targetChatId = activeTrade?.conversationId || activeTrade?.id ? `trade-${activeTrade.id}` : null;
+    let active = true;
+    (async () => {
+      if (!targetChatId) {
+        if (active) setChatMessages([]);
+        return;
+      }
+      const combined = await fetchLiveChatMessages(targetChatId);
+      if (active) setChatMessages(combined);
+    })();
+    const handleUpdate = async () => {
+      if (!targetChatId) return;
+      const combined = await fetchLiveChatMessages(targetChatId);
+      if (active) setChatMessages(combined);
+    };
     window.addEventListener('ps:awsChatUpdated', handleUpdate);
     window.addEventListener('ps:chatUpdate', handleUpdate);
     return () => {
+      active = false;
       window.removeEventListener('ps:awsChatUpdated', handleUpdate);
       window.removeEventListener('ps:chatUpdate', handleUpdate);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 
   const handleSendAdminMsg = async () => {
@@ -139,20 +164,6 @@ export default function TradeMonitor() {
       addToast('error', 'Failed to send admin message.');
     } finally {
       setSendingMsg(false);
-    }
-  };
-
-  const handleResolve = async () => {
-    if (!selected) return;
-    setResolving(true);
-    try {
-      await awsService.updateTradeStatus(selected.id, 'payment_released');
-      addToast('success', `Dispute for ${selected.tradeId || selected.id} resolved — payment released.`);
-      setTrades(prev => prev.map(t => t.id === selected.id ? { ...t, status: 'payment_released' } : t));
-    } catch {
-      addToast('error', 'Failed to resolve dispute.');
-    } finally {
-      setResolving(false);
     }
   };
 

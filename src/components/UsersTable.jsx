@@ -21,12 +21,12 @@ const REGION_COORDS = {
 };
 
 function getCoordsForLocation(locStr) {
-  if (!locStr) return [10.6609, 77.0048]; // Pollachi coconut capital default
+  if (!locStr) return null;
   const lower = String(locStr).toLowerCase();
   for (const [region, coords] of Object.entries(REGION_COORDS)) {
     if (lower.includes(region)) return coords;
   }
-  return [10.6609, 77.0048];
+  return null;
 }
 
 export default function UsersTable() {
@@ -38,8 +38,7 @@ export default function UsersTable() {
   const [viewIdx, setViewIdx]   = useState(null);
   const [blockedIds, setBlockedIds] = useState([]);
 
-  const loadLiveUsers = async () => {
-    setLoading(true);
+  const fetchLiveUsersData = async () => {
     try {
       const awsUsers = await awsService.fetchUsers();
       if (awsUsers && awsUsers.length > 0) {
@@ -53,12 +52,12 @@ export default function UsersTable() {
             tier: u.rating > 4.5 ? 'Platinum' : u.rating > 4 ? 'Gold' : 'Free',
             email: u.email || '',
             phone: u.phone || '',
-            location: u.location ? u.location.toUpperCase() : 'POLLACHI, TAMIL NADU',
+            location: u.location ? u.location.toUpperCase() : 'LOCATION PENDING',
             title: isGuestUser ? 'GUEST' : (u.role || 'USER').toUpperCase(),
             isGuest: isGuestUser,
             coords: userCoords,
-            lat: userCoords[0],
-            lng: userCoords[1],
+            lat: userCoords?.[0] ?? null,
+            lng: userCoords?.[1] ?? null,
             joined: u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase() : '—',
             avatar: (u.name || u.email || (isGuestUser ? 'GS' : 'U')).substring(0, 2).toUpperCase(),
             color: isGuestUser ? 'bg-amber-600' : AVATAR_COLORS[i % AVATAR_COLORS.length],
@@ -81,8 +80,17 @@ export default function UsersTable() {
     }
   };
 
+  const loadLiveUsers = () => {
+    setLoading(true);
+    return fetchLiveUsersData();
+  };
+
   useEffect(() => {
-    loadLiveUsers();
+    let active = true;
+    (async () => {
+      if (active) await fetchLiveUsersData();
+    })();
+    return () => { active = false; };
   }, []);
 
   const filtered = users.filter(u =>

@@ -19,7 +19,9 @@ import outputs from '../../amplify_outputs.json';
 // Re-configure in case this module is loaded independently
 try {
   Amplify.configure(outputs);
-} catch (_) {}
+} catch (err) {
+  console.debug('Amplify configuration skipped:', err);
+}
 
 /**
  * Register device for AWS Pinpoint web push notifications.

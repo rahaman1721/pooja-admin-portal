@@ -1,12 +1,12 @@
-export const generateScanPDF = async (report) => {
+export const generateScanPDF = async (_report) => {
   window.print();
 };
 
-export const generateMultimediaPDF = (isBuyer, scans = null) => {
+export const generateMultimediaPDF = (_isBuyer, _scans = null) => {
   window.print();
 };
 
-export const getScanPDFBlob = (report) => {
+export const getScanPDFBlob = (_report) => {
   return new Blob(['Pooja Scans Report'], { type: 'application/pdf' });
 };
 

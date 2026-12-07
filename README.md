@@ -2,13 +2,13 @@
 
 [![Production Build](https://img.shields.io/badge/Build-Passing-brightgreen.svg?style=for-the-badge&logo=vite)](https://vitejs.dev/)
 [![React 19](https://img.shields.io/badge/Frontend-React%2019%20%7C%20TailwindCSS-61DAFB.svg?style=for-the-badge&logo=react)](https://react.dev/)
-[![Backend](https://img.shields.io/badge/Backend-Node.js%20%7C%20Express%20REST%20API-339933.svg?style=for-the-badge&logo=nodedotjs)](https://nodejs.org/)
+[![Backend](https://img.shields.io/badge/Backend-Express%20REST%20%2B%20PhonePe%20Serverless-339933.svg?style=for-the-badge&logo=nodedotjs)](https://nodejs.org/)
 [![Cloud](https://img.shields.io/badge/Cloud-AWS%20Amplify%20Gen%202%20%7C%20Cognito-FF9900.svg?style=for-the-badge&logo=amazon-aws)](https://aws.amazon.com/)
 [![Compliance](https://img.shields.io/badge/Compliance-DPDP%20Act%202023%20%7C%20OWASP%20ASVS-blue.svg?style=for-the-badge&logo=shield)](https://owasp.org/)
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg?style=for-the-badge)](#license)
 
-> **Next-Generation Autonomous Agritech & B2B Commodity Marketplace**  
-> Pooja Coconut Scan AI Admin Portal provides an enterprise-grade command center for managing AI-driven coconut defect grading, moisture analysis, live B2B copra trade settlements, multi-tier dispute resolutions, and escrow funds.
+> **Next-Generation Autonomous Agritech & B2B Commodity Marketplace (Dec 2026 Release)**  
+> Pooja Coconut Scan AI Admin Portal provides an enterprise-grade command center for managing AI-driven coconut defect grading, signed S3 Photo/Video/Audio inspection playback, live B2B copra trade settlements, multi-tier dispute resolutions, PhonePe Business escrow gateways, and crash-safe route recovery.
 
 ---
 

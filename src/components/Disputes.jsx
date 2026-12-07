@@ -4,8 +4,8 @@ import {
   IndianRupee, Building2, CreditCard, X, AlertTriangle, CheckCheck,
 } from 'lucide-react';
 import { awsService } from '../services/awsService';
-import { createSellerPayout, initiateRefund, calculateFees } from '../services/razorpayService';
-import { useToast } from '../context/ToastContext';
+import { createSellerPayout, initiatePhonePeRefund, calculateFees } from '../services/phonepeService';
+import { useToast } from '../context/toastContextValue';
 
 /* ── Payout Confirmation Modal ───────────────────────────────────────────── */
 function PayoutModal({ dispute, onConfirm, onCancel, loading }) {
@@ -29,7 +29,7 @@ function PayoutModal({ dispute, onConfirm, onCancel, loading }) {
             </div>
             <div>
               <p className="text-slate-900 dark:text-white font-bold text-sm">Confirm Seller Payout</p>
-              <p className="text-slate-500 dark:text-zinc-500 text-xs">via Razorpay Route</p>
+              <p className="text-slate-500 dark:text-zinc-500 text-xs">via PhonePe / IMPS Payout</p>
             </div>
           </div>
           <button onClick={onCancel} className="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors">
@@ -73,7 +73,7 @@ function PayoutModal({ dispute, onConfirm, onCancel, loading }) {
           <div className="flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-500/10 border border-amber-100 dark:border-amber-400/20 rounded-xl">
             <AlertTriangle size={14} className="text-amber-500 flex-shrink-0 mt-0.5" />
             <p className="text-amber-700 dark:text-amber-300 text-[11px] leading-relaxed font-medium">
-              This action is irreversible. Funds will be transferred via Razorpay Route after KYC is active.
+              This action is irreversible. Funds will be transferred via PhonePe Bank Payout after KYC is active.
             </p>
           </div>
         </div>
@@ -120,7 +120,7 @@ function RefundModal({ dispute, onConfirm, onCancel, loading }) {
             </div>
             <div>
               <p className="text-slate-900 dark:text-white font-bold text-sm">Confirm Buyer Refund</p>
-              <p className="text-slate-500 dark:text-zinc-500 text-xs">via Razorpay Refunds API</p>
+              <p className="text-slate-500 dark:text-zinc-500 text-xs">via PhonePe Refunds API</p>
             </div>
           </div>
           <button onClick={onCancel} className="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors">
@@ -174,10 +174,7 @@ export default function Disputes() {
   const [showRefundModal, setShowRefundModal] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
 
-  useEffect(() => { loadDisputes(); }, []);
-
-  const loadDisputes = async () => {
-    setLoading(true);
+  const fetchDisputesData = async () => {
     try {
       // Fetch support tickets that are linked to a trade (disputes)
       const tickets = await awsService.fetchSupportTickets();
@@ -214,6 +211,14 @@ export default function Disputes() {
     setLoading(false);
   };
 
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      if (active) await fetchDisputesData();
+    })();
+    return () => { active = false; };
+  }, []);
+
 
   const selected = disputes.find(d => d.ticketId === selectedId || d.id === selectedId);
   const isResolved = selected && (selected.status === 'resolved' || selected.status === 'closed');
@@ -244,7 +249,7 @@ export default function Disputes() {
       await awsService.updateSupportTicketStatus(
         selected.id,
         'resolved',
-        `Seller paid ₹${selected.tradeAmount?.toLocaleString('en-IN')} via Razorpay Route. Payout ID: ${payout.payoutId}`,
+        `Seller paid ₹${selected.tradeAmount?.toLocaleString('en-IN')} via PhonePe Payout. Payout ID: ${payout.payoutId}`,
         0,
       );
 
@@ -253,10 +258,10 @@ export default function Disputes() {
           ? { ...d, status: 'resolved', adminResponse: `Seller payout initiated. ID: ${payout.payoutId}` }
           : d,
       ));
-      addToast('success', `Seller payout of ₹${selected.tradeAmount?.toLocaleString('en-IN')} initiated via Razorpay Route.`);
+      addToast('success', `Seller payout of ₹${selected.tradeAmount?.toLocaleString('en-IN')} initiated via PhonePe Payout.`);
     } catch (err) {
       console.error('Payout failed', err);
-      addToast('error', 'Payout failed. Please try again.');
+      addToast('error', err?.message || 'Payout failed. Please try again.');
     }
     setActionLoading(false);
     setShowPayoutModal(false);
@@ -266,14 +271,15 @@ export default function Disputes() {
   const handleRefundBuyer = async () => {
     setActionLoading(true);
     try {
-      if (!selected.razorpayPaymentId) {
-        throw new Error('No Razorpay payment ID found on this dispute. Ensure payment was captured before initiating refund.');
+      const gatewayPaymentId = selected.gatewayRef || selected.razorpayPaymentId;
+      if (!gatewayPaymentId) {
+        throw new Error('No PhonePe / gateway payment ID found on this dispute. Ensure payment was captured before initiating refund.');
       }
       if (!selected.tradeAmount) {
         throw new Error('Trade amount is missing. Cannot calculate refund without a valid trade record.');
       }
-      const refund = await initiateRefund(
-        selected.razorpayPaymentId,
+      const refund = await initiatePhonePeRefund(
+        gatewayPaymentId,
         selected.tradeAmount * 100, // paise
       );
 
@@ -417,7 +423,7 @@ export default function Disputes() {
               {selected.evidenceUrls && selected.evidenceUrls.length > 0 && (
                 <>
                   <h4 className="text-slate-800 dark:text-white font-semibold text-sm mb-4">Photographic Evidence</h4>
-                  <div className="grid grid-cols-2 gap-4 h-64">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-h-64">
                     {selected.evidenceUrls.map((url, i) => (
                       <div key={i} className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 group">
                         <img src={url} alt={`Evidence ${i}`} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
@@ -448,7 +454,7 @@ export default function Disputes() {
                     className="flex-1 bg-white dark:bg-[#1a1a1a] border-2 border-red-200 dark:border-red-500/20 hover:border-red-400 dark:hover:border-red-500 text-red-600 dark:text-red-400 py-3 rounded-xl font-bold flex flex-col items-center justify-center gap-1 transition-all"
                   >
                     <span className="flex items-center gap-2"><Ban size={16} /> Refund Buyer</span>
-                    <span className="text-[10px] font-normal opacity-70">Razorpay Refund API</span>
+                    <span className="text-[10px] font-normal opacity-70">PhonePe Refund API</span>
                   </button>
 
                   {/* Pay Seller */}
@@ -457,7 +463,7 @@ export default function Disputes() {
                     className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-bold flex flex-col items-center justify-center gap-1 transition-all shadow-md shadow-emerald-600/20"
                   >
                     <span className="flex items-center gap-2"><SendHorizonal size={16} /> Pay Seller</span>
-                    <span className="text-[10px] font-normal text-emerald-200">Razorpay Route</span>
+                    <span className="text-[10px] font-normal text-emerald-200">PhonePe Payout</span>
                   </button>
                 </div>
               )}

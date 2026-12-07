@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Shield, Clock, Globe, Mail, Lock, RefreshCw, Trash2, FileText, Save, CheckCircle } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
-import { useToast } from '../context/ToastContext';
+import { useToast } from '../context/toastContextValue';
 import { awsService } from '../services/awsService';
 
 const SETTINGS_KEY = 'ps_admin_settings';
@@ -25,7 +25,10 @@ export default function AdminSettings() {
   const dark = useTheme();
   const { addToast } = useToast();
   const [isSaving, setIsSaving]   = useState(false);
-  const [lastSaved, setLastSaved] = useState(null);
+  const [lastSaved, setLastSaved] = useState(() => {
+    const ts = localStorage.getItem(`${SETTINGS_KEY}_savedAt`);
+    return ts ? new Date(ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : null;
+  });
 
   // Load persisted settings from localStorage (or defaults)
   const [settings, setSettings] = useState(() => {
@@ -36,12 +39,6 @@ export default function AdminSettings() {
       return DEFAULT_SETTINGS;
     }
   });
-
-  // Show last saved time on mount if available
-  useEffect(() => {
-    const ts = localStorage.getItem(`${SETTINGS_KEY}_savedAt`);
-    if (ts) setLastSaved(new Date(ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }));
-  }, []);
 
   const handleChange = (key, value) => {
     setSettings(prev => ({ ...prev, [key]: value }));
@@ -57,7 +54,7 @@ export default function AdminSettings() {
       await awsService.saveSettings?.(settings);
       setLastSaved(new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }));
       addToast('success', 'Settings saved to AWS DynamoDB & local storage!');
-    } catch (e) {
+    } catch (_e) {
       // Fallback: localStorage only
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
       setLastSaved(new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }));

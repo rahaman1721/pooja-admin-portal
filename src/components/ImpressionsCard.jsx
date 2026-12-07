@@ -70,6 +70,7 @@ export default function ImpressionsCard() {
   const [period, setPeriod]   = useState('5D');
   const [allItems, setAllItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [nowTs] = useState(() => Date.now());
   const navigate = useNavigate();
   const dark     = useTheme();
 
@@ -96,7 +97,7 @@ export default function ImpressionsCard() {
 
   const filteredItems = allItems.filter(t => {
     if (!t.createdAt) return true;
-    return Date.now() - new Date(t.createdAt) <= PERIOD_DAYS[period] * 86400000;
+    return nowTs - new Date(t.createdAt) <= PERIOD_DAYS[period] * 86400000;
   });
 
   const data = buildChartData(filteredItems, period);

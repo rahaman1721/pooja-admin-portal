@@ -1,59 +1,170 @@
 import { useState, useEffect } from 'react';
-import { Download, Search, Filter, Eye, X, RefreshCw } from 'lucide-react';
-import { useToast } from '../context/ToastContext';
+import { Download, Search, Eye, X, RefreshCw, Play, Volume2, Camera, MapPin, User, Phone, FileText, ZoomIn, ExternalLink } from 'lucide-react';
+import { useToast } from '../context/toastContextValue';
 import { generateScanPDF } from '../utils/PDFGenerator';
 import { awsService } from '../services/awsService';
 
 function ScoreBadge({ score }) {
-  const cls = score >= 90 ? 'text-emerald-700 bg-emerald-100 border-emerald-300 dark:text-emerald-400 dark:bg-emerald-500/20'
-    : score >= 80         ? 'text-blue-700 bg-blue-100 border-blue-300 dark:text-blue-400 dark:bg-blue-500/20'
-    :                       'text-amber-700 bg-amber-100 border-amber-300 dark:text-amber-400 dark:bg-amber-500/20';
+  const cls = score >= 80
+    ? 'text-orange-700 bg-orange-50 border-orange-200 dark:text-orange-300 dark:bg-orange-500/15 dark:border-orange-500/30'
+    : score >= 60
+      ? 'text-amber-700 bg-amber-50 border-amber-200 dark:text-amber-300 dark:bg-amber-500/15 dark:border-amber-500/30'
+      : 'text-rose-700 bg-rose-50 border-rose-200 dark:text-rose-300 dark:bg-rose-500/15 dark:border-rose-500/30';
   return <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-black border ${cls}`}>{score}%</span>;
 }
 
+function getGradeMeta(score, explicitGrade) {
+  const g = explicitGrade || (score >= 80 ? 'A' : score >= 60 ? 'B' : score >= 40 ? 'C' : 'REJECT');
+  if (g === 'A' || score >= 80) {
+    return { code: 'GRADE A', title: 'Certified Export Grade Coconut', tone: 'orange', accent: '#FF7138' };
+  }
+  if (g === 'B' || score >= 60) {
+    return { code: 'GRADE B', title: 'Domestic Commercial Grade Coconut', tone: 'amber', accent: '#D97706' };
+  }
+  if (g === 'C' || score >= 40) {
+    return { code: 'GRADE C', title: 'Local Mandi Grade Coconut', tone: 'amber', accent: '#EA580C' };
+  }
+  return { code: 'REJECTED', title: 'Below Export Quality Threshold', tone: 'red', accent: '#EF4444' };
+}
+
+function parseSampleImages(raw, imageUrl) {
+  const list = [];
+  if (Array.isArray(raw)) {
+    raw.forEach((x) => { if (x) list.push(String(x)); });
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) parsed.forEach((x) => { if (x) list.push(String(x)); });
+      else list.push(raw.trim());
+    } catch {
+      list.push(raw.trim());
+    }
+  }
+  if (imageUrl && !list.includes(imageUrl)) list.unshift(imageUrl);
+  return list;
+}
+
+/* Aligned 240° segmented speedometer matching mobile AnalysisScoreCard */
+function ReportSpeedometer({ score }) {
+  const size = 240;
+  const cx = size / 2;
+  const cy = size / 2 + 12;
+  const R = 78;
+  const START_DEG = 150;
+  const SWEEP = 240;
+  const progress = Math.max(0, Math.min(1, Number(score || 0) / 100));
+  const toRad = (d) => (d * Math.PI) / 180;
+  const polar = (deg, r) => ({
+    x: cx + r * Math.cos(toRad(deg)),
+    y: cy + r * Math.sin(toRad(deg)),
+  });
+  const arcPath = (a, b, r) => {
+    const s = polar(a, r);
+    const e = polar(b, r);
+    return `M ${s.x} ${s.y} A ${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${e.x} ${e.y}`;
+  };
+
+  const numSegs = 24;
+  const degPerSeg = SWEEP / numSegs;
+  const needleAngle = START_DEG + progress * SWEEP;
+  const tip = polar(needleAngle, R - 10);
+  const tail = polar(needleAngle + 180, 12);
+  const lowPos = polar(START_DEG + 4, R + 28);
+  const medPos = polar(START_DEG + SWEEP * 0.5, R + 28);
+  const highPos = polar(START_DEG + SWEEP - 4, R + 28);
+  const activeColor = score >= 80 ? '#FF854A' : score >= 60 ? '#F59E0B' : '#EF4444';
+
+  return (
+    <div className="flex justify-center my-2">
+      <svg width={size} height={192} viewBox={`0 0 ${size} 192`} className="overflow-visible">
+        <path
+          d={arcPath(START_DEG, START_DEG + SWEEP, R + 13)}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.14"
+          strokeWidth="1.5"
+          strokeDasharray="4 4"
+        />
+        {Array.from({ length: numSegs }, (_, i) => {
+          const s = START_DEG + i * degPerSeg;
+          const e = s + degPerSeg - 3;
+          const mid = ((s + e) / 2 - START_DEG) / SWEEP;
+          const filled = mid <= progress;
+          return (
+            <path
+              key={i}
+              d={arcPath(s, e, R)}
+              fill="none"
+              stroke={filled ? activeColor : '#94A3B8'}
+              strokeOpacity={filled ? 0.95 : 0.22}
+              strokeWidth="13"
+              strokeLinecap="butt"
+            />
+          );
+        })}
+        <text x={lowPos.x - 10} y={lowPos.y + 4} fontSize="10" fontWeight="800" fill="#94A3B8" textAnchor="middle">LOW</text>
+        <text x={medPos.x} y={medPos.y - 2} fontSize="10" fontWeight="800" fill="#F59E0B" textAnchor="middle">MED</text>
+        <text x={highPos.x + 12} y={highPos.y + 4} fontSize="10" fontWeight="800" fill="#94A3B8" textAnchor="middle">HIGH</text>
+
+        <line x1={tail.x} y1={tail.y} x2={tip.x} y2={tip.y} stroke={activeColor} strokeWidth="3.5" strokeLinecap="round" />
+        <circle cx={cx} cy={cy} r="7" fill={activeColor} />
+        <circle cx={cx} cy={cy} r="3" fill="#ffffff" />
+      </svg>
+    </div>
+  );
+}
+
 export default function ScanReportsTable() {
-  const [query, setQuery]             = useState('');
-  const [reportsData, setReportsData] = useState([]);
-  const [previewData, setPreviewData] = useState(null);
-  const [loading, setLoading]         = useState(false);
-  
+  const [query, setQuery]               = useState('');
+  const [reportsData, setReportsData]   = useState([]);
+  const [previewData, setPreviewData]   = useState(null);
+  const [lightboxUrl, setLightboxUrl]   = useState(null);
+  const [mediaUrls, setMediaUrls]       = useState({ photos: [], video: null, audio: null, loading: false });
+  const [loading, setLoading]           = useState(true);
+
   const { addToast } = useToast();
+
+  const fetchFormattedInspections = async () => {
+    const inspections = await awsService.fetchInspections();
+    if (inspections && inspections.length > 0) {
+      return inspections.map((ins, i) => {
+        let notes;
+        try { notes = JSON.parse(ins.inspectorNotes || '{}'); } catch { notes = {}; }
+
+        const score = Number(ins.aiGradeScore ?? 0);
+        return {
+          id: ins.inspectionId || ins.id || `REP-${2000 + i}`,
+          date: ins.createdAt
+            ? new Date(ins.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+            : 'Recent',
+          userId: notes.userId || ins.buyerId || 'USR-?',
+          userName: notes.userName || 'App User',
+          location: notes.location && notes.location !== 'Pollachi, Tamil Nadu'
+            ? notes.location
+            : (notes.location || 'Location Pending'),
+          phone: notes.phone || '—',
+          batchName: notes.batchName || 'Standard Quality Scan',
+          score,
+          grade: notes.grade || (score >= 80 ? 'A' : score >= 60 ? 'B' : score >= 40 ? 'C' : 'REJECT'),
+          gradeLabel: ins.aiGradeLabel || '',
+          isGuest: notes.guestMode || String(notes.userId || ins.buyerId || '').startsWith('GST-'),
+          scans: parseSampleImages(ins.sampleImages, ins.imageUrl),
+          videoUrl: ins.videoUrl || null,
+          audioUrl: ins.audioUrl || null,
+          pictureScore: notes.imageScore ?? null,
+          videoScore: notes.videoScore ?? null,
+          audioScore: notes.audioScore ?? null,
+          rawData: ins,
+        };
+      });
+    }
+    return [];
+  };
 
   const loadLiveInspections = async () => {
     setLoading(true);
     try {
-      const inspections = await awsService.fetchInspections();
-      if (inspections && inspections.length > 0) {
-        const formatted = inspections.map((ins, i) => {
-          // Parse inspectorNotes JSON for extra scan metadata
-          let notes = {};
-          try { notes = JSON.parse(ins.inspectorNotes || '{}'); } catch {}
-
-          return {
-            id: ins.inspectionId || ins.id || `REP-${2000 + i}`,
-            date: ins.createdAt ? new Date(ins.createdAt).toLocaleDateString('en-US', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Recent',
-            userId: notes.userId || ins.buyerId || 'USR-?',
-            userName: notes.userName || 'App User',
-            location: notes.location || 'Tamil Nadu, India',
-            phone: notes.phone || '—',
-            batchName: notes.batchName || 'Standard Quality Scan',
-            score: ins.aiGradeScore || 0,
-            grade: notes.grade || ins.aiGradeLabel || (ins.aiGradeScore >= 90 ? 'A' : ins.aiGradeScore >= 75 ? 'B' : 'C'),
-            gradeLabel: ins.aiGradeLabel || '',
-            isGuest: notes.guestMode || false,
-            scans: ins.sampleImages || null,
-            videoUrl: ins.videoUrl || null,
-            audioUrl: ins.audioUrl || null,
-            pictureAnalysis: notes.imageScore || null,
-            videoAnalysis: notes.videoScore || null,
-            soundAnalysis: notes.audioScore || null,
-            rawData: ins,
-          };
-        });
-        setReportsData(formatted);
-      } else {
-        setReportsData([]);
-      }
+      setReportsData(await fetchFormattedInspections());
     } catch (e) {
       console.warn('Inspections live error:', e);
       setReportsData([]);
@@ -63,392 +174,480 @@ export default function ScanReportsTable() {
   };
 
   useEffect(() => {
-    loadLiveInspections();
+    let active = true;
+    (async () => {
+      try {
+        const data = await fetchFormattedInspections();
+        if (active) setReportsData(data);
+      } catch (e) {
+        console.warn('Inspections live error:', e);
+        if (active) setReportsData([]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
   }, []);
 
   const filtered = reportsData.filter(r =>
     (r.userName || '').toLowerCase().includes(query.toLowerCase()) ||
     (r.batchName || '').toLowerCase().includes(query.toLowerCase()) ||
+    (r.location || '').toLowerCase().includes(query.toLowerCase()) ||
     (r.id || '').toLowerCase().includes(query.toLowerCase())
   );
 
   const handleDownload = async (r) => {
-    addToast('success', `Generating PDF for ${r.id}...`);
+    addToast('success', `Preparing printable report for ${r.id}...`);
     try {
-        await generateScanPDF(r);
-    } catch (e) {
-        addToast('error', 'Failed to generate PDF document.');
+      await generateScanPDF(r);
+    } catch (_e) {
+      addToast('error', 'Failed to generate PDF document.');
     }
   };
 
-  const handlePreview = (r) => {
+  const handlePreview = async (r) => {
     setPreviewData(r);
+    setMediaUrls({ photos: [], video: null, audio: null, loading: true });
+    try {
+      const [resolvedPhotos, resolvedVideo, resolvedAudio] = await Promise.all([
+        Promise.all((r.scans || []).map((p) => awsService.getFileUrl(p))),
+        r.videoUrl ? awsService.getFileUrl(r.videoUrl) : Promise.resolve(null),
+        r.audioUrl ? awsService.getFileUrl(r.audioUrl) : Promise.resolve(null),
+      ]);
+      setMediaUrls({
+        photos: resolvedPhotos.filter(Boolean),
+        video: resolvedVideo || null,
+        audio: resolvedAudio || null,
+        loading: false,
+      });
+    } catch {
+      setMediaUrls({ photos: [], video: null, audio: null, loading: false });
+    }
   };
+
+  const modalityBadge = (val) => {
+    if (val === null || val === undefined) {
+      return { text: 'NOT ANALYSED', cls: 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-white/5 dark:text-zinc-400 dark:border-white/10' };
+    }
+    if (val >= 70) {
+      return { text: `${val}% · PASS`, cls: 'bg-orange-50 text-[#F76B35] border-[#FFB58F] dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/30' };
+    }
+    if (val >= 50) {
+      return { text: `${val}% · FAIR`, cls: 'bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' };
+    }
+    return { text: `${val}% · FAIL`, cls: 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' };
+  };
+
+  const gradeMeta = previewData ? getGradeMeta(previewData.score, previewData.grade) : null;
+  const picBadge = previewData ? modalityBadge(previewData.pictureScore) : null;
+  const vidBadge = previewData ? modalityBadge(previewData.videoScore) : null;
+  const audBadge = previewData ? modalityBadge(previewData.audioScore) : null;
+  const soundOverallPass = previewData?.audioScore !== null && previewData?.audioScore !== undefined
+    ? previewData.audioScore >= 60
+    : (previewData?.score >= 60 && previewData?.grade !== 'REJECT');
 
   return (
     <>
       <div className="bg-white/80 dark:bg-[#1a1a1a] border border-slate-200/80 dark:border-white/5 shadow-sm rounded-3xl overflow-hidden">
-        <div className="px-8 py-6 border-b border-slate-100 dark:border-white/5 flex items-center justify-between bg-slate-50/70 dark:bg-[#1a1a1a]">
-        <div>
-          <h3 className="text-slate-900 dark:text-white font-black text-xl tracking-tight leading-none">Scan Reports Archive</h3>
-          <p className="text-slate-600 dark:text-zinc-400 text-sm mt-2 font-bold">Text & PDF metadata — securely stored in AWS DynamoDB.</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={loadLiveInspections}
-            disabled={loading}
-            className="p-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-white/5 transition-all"
-            title="Refresh from DynamoDB"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          </button>
-          <div className="flex items-center gap-2.5 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 w-72 shadow-sm">
-            <Search size={14} className="text-slate-500 dark:text-zinc-500 flex-shrink-0" />
-            <input
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="Search user, ID or batch..."
-              className="bg-transparent text-slate-900 dark:text-white text-sm placeholder-slate-400 dark:placeholder-zinc-600 outline-none w-full font-bold"
-            />
+        <div className="px-4 md:px-8 py-5 md:py-6 border-b border-slate-100 dark:border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/70 dark:bg-[#1a1a1a]">
+          <div>
+            <h3 className="text-slate-900 dark:text-white font-black text-lg md:text-xl tracking-tight leading-none">Scan Reports Archive</h3>
+            <p className="text-slate-600 dark:text-zinc-400 text-xs md:text-sm mt-2 font-bold">Real AI scores, GPS origin &amp; attached scan media — AWS DynamoDB + S3.</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={loadLiveInspections}
+              disabled={loading}
+              className="p-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-white/5 transition-all"
+              title="Refresh from DynamoDB"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            </button>
+            <div className="flex items-center gap-2.5 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2 w-full sm:w-72 shadow-sm">
+              <Search size={14} className="text-slate-500 dark:text-zinc-500 flex-shrink-0" />
+              <input
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="Search user, location, ID..."
+                className="bg-transparent text-slate-900 dark:text-white text-sm placeholder-slate-400 dark:placeholder-zinc-600 outline-none w-full font-bold"
+              />
+            </div>
           </div>
         </div>
-      </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="border-b border-slate-100 dark:border-white/5 bg-slate-50/50 dark:bg-transparent">
-              {['Report ID', 'Timestamp', 'Account', 'Mobile', 'Location', 'Batch / Lot', 'AI Score', 'Actions'].map(col => (
-                <th key={col} className="px-8 py-4 text-[10px] font-black text-slate-500 dark:text-zinc-500 uppercase tracking-widest">{col}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-            {filtered.map((r) => (
-              <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.02] transition-colors group">
-                <td className="px-8 py-5 font-mono text-xs font-bold text-slate-500 dark:text-zinc-500 uppercase tracking-tight">{r.id}</td>
-                <td className="px-8 py-5 text-slate-700 dark:text-zinc-300 text-sm font-bold whitespace-nowrap">{r.date}</td>
-                <td className="px-8 py-5">
-                  <div className="flex items-center gap-2">
-                    <p className="text-slate-900 dark:text-white font-extrabold text-sm tracking-tight">{r.userName}</p>
-                    {(r.isGuest || r.userId?.startsWith('GST-')) && (
-                      <span className="text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20">
-                        Guest
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-slate-500 dark:text-zinc-500 text-[10px] font-bold mt-0.5 uppercase tracking-widest">{r.userId}</p>
-                </td>
-                <td className="px-8 py-5 text-slate-600 dark:text-zinc-400 text-sm font-semibold whitespace-nowrap">{r.phone}</td>
-                <td className="px-8 py-5 text-slate-600 dark:text-zinc-400 text-sm font-semibold">{r.location}</td>
-                <td className="px-8 py-5">
-                  <p className="text-slate-900 dark:text-zinc-300 font-extrabold text-sm tracking-tight leading-tight">{r.batchName}</p>
-                </td>
-                <td className="px-8 py-5"><ScoreBadge score={r.score} /></td>
-                <td className="px-8 py-5 text-right">
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      onClick={() => handlePreview(r)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-sm"
-                    >
-                      <Eye size={14} className="text-emerald-600" />
-                      View
-                    </button>
-                    <button
-                      onClick={() => handleDownload(r)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-white/10 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-sm"
-                    >
-                      <Download size={14} className="text-indigo-600" />
-                      PDF
-                    </button>
-                  </div>
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-slate-100 dark:border-white/5 bg-slate-50/50 dark:bg-transparent">
+                {['Report ID', 'Timestamp', 'Account', 'Mobile', 'Location', 'Batch / Lot', 'AI Score', 'Actions'].map(col => (
+                  <th key={col} className="px-4 md:px-8 py-4 text-[10px] font-black text-slate-500 dark:text-zinc-500 uppercase tracking-widest whitespace-nowrap">{col}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {filtered.length === 0 && (
-          <div className="py-24 text-center">
-            <p className="text-slate-500 dark:text-zinc-500 text-sm font-bold uppercase tracking-widest">
-              {loading ? 'Loading scan reports from AWS DynamoDB…' : 'No matching reports in AWS DynamoDB.'}
-            </p>
-          </div>
-        )}
-      </div>
-
-      <div className="px-8 py-4 border-t border-slate-100 dark:border-white/5 bg-slate-50/50 dark:bg-transparent">
-        <p className="text-slate-500 dark:text-zinc-500 text-[10px] font-black uppercase tracking-widest">
-          Displaying {filtered.length} live reports from AWS DynamoDB
-        </p>
-      </div>
-    </div>
-
-    {/* ── ANALYSIS RESULT MODAL ── */}
-    {previewData && (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" onClick={() => setPreviewData(null)}>
-        <div
-          className="bg-white dark:bg-[#111] rounded-3xl shadow-2xl border border-slate-200 dark:border-white/10 w-full max-w-lg mx-4 overflow-hidden max-h-[92vh] flex flex-col"
-          onClick={e => e.stopPropagation()}
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/10 flex-shrink-0">
-            <div>
-              <p className="text-[9px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-widest">Scan Report</p>
-              <h2 className="text-base font-black text-slate-900 dark:text-white">{previewData.id}</h2>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => handleDownload(previewData)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-700 transition-all shadow"
-              >
-                <Download size={12} /> Download PDF
-              </button>
-              <button onClick={() => setPreviewData(null)} className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10">
-                <X size={16} />
-              </button>
-            </div>
-          </div>
-
-          {/* Scrollable Body */}
-          <div className="overflow-y-auto flex-1 px-5 py-5 space-y-4">
-
-            {/* ── Score Gauge Card ── */}
-            <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl border border-slate-100 dark:border-white/10 p-5 text-center shadow-sm">
-              <p className="text-[9px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-widest mb-1">Quality Score</p>
-              <p className="text-6xl font-black text-slate-900 dark:text-white tracking-tighter">{previewData.score}%</p>
-              <p className="text-sm font-bold mt-1" style={{ color: previewData.score >= 80 ? '#16A34A' : previewData.score >= 60 ? '#D97706' : '#DC2626' }}>
-                {previewData.score >= 80 ? '● Recent Scan · ' : previewData.score >= 60 ? '● Recent Scan · ' : '● Recent Scan · '}
-                {previewData.date}
-              </p>
-
-              {/* SVG Gauge */}
-              <div className="flex justify-center my-3">
-                <svg width="220" height="120" viewBox="0 0 220 120">
-                  {/* Background arc segments */}
-                  {[...Array(20)].map((_, i) => {
-                    const angle = -180 + i * 9;
-                    const rad = (angle * Math.PI) / 180;
-                    const x1 = 110 + 78 * Math.cos(rad);
-                    const y1 = 110 + 78 * Math.sin(rad);
-                    const x2 = 110 + 95 * Math.cos(rad);
-                    const y2 = 110 + 95 * Math.sin(rad);
-                    const filled = i < Math.round((previewData.score / 100) * 20);
-                    return (
-                      <line key={i} x1={x1} y1={y1} x2={x2} y2={y2}
-                        stroke={filled ? '#16A34A' : '#E5E7EB'}
-                        strokeWidth="7" strokeLinecap="round"
-                      />
-                    );
-                  })}
-                  {/* Needle */}
-                  {(() => {
-                    const angle = -180 + (previewData.score / 100) * 180;
-                    const rad = (angle * Math.PI) / 180;
-                    return (
-                      <>
-                        <line x1="110" y1="110"
-                          x2={110 + 68 * Math.cos(rad)}
-                          y2={110 + 68 * Math.sin(rad)}
-                          stroke="#111" strokeWidth="2" strokeLinecap="round"
-                        />
-                        <circle cx="110" cy="110" r="6" fill="#16A34A" />
-                      </>
-                    );
-                  })()}
-                  {/* Labels */}
-                  <text x="14" y="115" fontSize="9" fontWeight="bold" fill="#9CA3AF">LOW</text>
-                  <text x="95" y="22" fontSize="9" fontWeight="bold" fill="#D97706">MED</text>
-                  <text x="186" y="115" fontSize="9" fontWeight="bold" fill="#9CA3AF">HIGH</text>
-                </svg>
-              </div>
-
-              {/* GOOD / BAD bars */}
-              <div className="grid grid-cols-2 gap-3 mt-1">
-                <div className="rounded-2xl py-4" style={{ background: '#F0FDF4', border: '1.5px solid #BBF7D0' }}>
-                  <p className="text-[9px] font-black text-green-600 uppercase tracking-widest">GOOD</p>
-                  <p className="text-2xl font-black text-green-700">{previewData.score}%</p>
-                </div>
-                <div className="rounded-2xl py-4" style={{ background: '#FFF1F2', border: '1.5px solid #FECDD3' }}>
-                  <p className="text-[9px] font-black text-red-400 uppercase tracking-widest">BAD</p>
-                  <p className="text-2xl font-black text-red-500">{100 - previewData.score}%</p>
-                </div>
-              </div>
-            </div>
-
-            {/* ── Poojai Quality Grade ── */}
-            <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl border border-slate-100 dark:border-white/10 p-4 flex items-center justify-between shadow-sm">
-              <div className="flex items-center gap-3">
-                <span className="text-xl">☆</span>
-                <div>
-                  <p className="text-sm font-black text-slate-900 dark:text-white">Poojai Quality</p>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 font-semibold">Certified Export Grade Coconut</p>
-                </div>
-              </div>
-              <span className="text-xs font-black px-3 py-1.5 rounded-full border-2" style={{ color: '#D97706', borderColor: '#D97706' }}>
-                GRADE {previewData.grade || (previewData.score >= 90 ? 'A' : previewData.score >= 75 ? 'B' : 'C')}
-              </span>
-            </div>
-
-            {/* ── 3-Level Inspection Label ── */}
-            <p className="text-[9px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-[0.2em] px-1">3-Level Inspection</p>
-
-            {/* ── Picture Analysis ── */}
-            <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl border border-slate-100 dark:border-white/10 shadow-sm overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/10">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center">
-                    <Eye size={15} className="text-indigo-600" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-black text-slate-900 dark:text-white">Picture Analysis</p>
-                    <p className="text-[9px] text-slate-400 font-semibold">Visual defect & spot detection</p>
-                  </div>
-                </div>
-                <span className="text-[10px] font-black px-2.5 py-1 rounded-full border-2" style={{ color: '#16A34A', borderColor: '#16A34A' }}>
-                  {previewData.pictureAnalysis?.passCount || 5}/{previewData.pictureAnalysis?.totalCount || 5} PASS
-                </span>
-              </div>
-              {[
-                { label: 'Dark Spots',       value: previewData.pictureAnalysis?.darkSpots      || 'None detected' },
-                { label: 'Surface Cracks',   value: previewData.pictureAnalysis?.surfaceCracks  || 'No fractures' },
-                { label: 'Mold / Fungus',    value: previewData.pictureAnalysis?.moldFungus     || 'Clean surface' },
-                { label: 'Color Uniformity', value: previewData.pictureAnalysis?.colorUniformity|| 'Even tone' },
-                { label: 'Shell Integrity',  value: previewData.pictureAnalysis?.shellIntegrity || 'Intact shell' },
-              ].map(item => (
-                <div key={item.label} className="flex items-center justify-between px-4 py-2.5 border-b border-slate-50 dark:border-white/5 last:border-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-emerald-500 text-base">✓</span>
-                    <span className="text-xs font-semibold text-slate-800 dark:text-zinc-300">{item.label}</span>
-                  </div>
-                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{item.value}</span>
-                </div>
-              ))}
-
-              {/* Scan images if present */}
-              {previewData.scans && previewData.scans.length > 0 && (
-                <div className="px-4 pb-4 grid grid-cols-3 gap-2 mt-1">
-                  {previewData.scans.map((src, i) => (
-                    <img key={i} src={src} alt={`Scan ${i+1}`}
-                      className="w-full aspect-square object-cover rounded-xl border border-slate-100 dark:border-white/10"
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* ── Video Analysis ── */}
-            <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl border border-slate-100 dark:border-white/10 shadow-sm overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/10">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-500/10 flex items-center justify-center">
-                    <span className="text-purple-600 text-sm">▶</span>
-                  </div>
-                  <div>
-                    <p className="text-xs font-black text-slate-900 dark:text-white">Video Analysis</p>
-                    <p className="text-[9px] text-slate-400 font-semibold">360° scan · crack & patch detection</p>
-                  </div>
-                </div>
-                <span className="text-[10px] font-black px-2.5 py-1 rounded-full border-2" style={{ color: '#D97706', borderColor: '#D97706' }}>
-                  {previewData.videoAnalysis?.passCount || 3}/{previewData.videoAnalysis?.totalCount || 4} PASS
-                </span>
-              </div>
-              {previewData.videoUrl ? (
-                <video src={previewData.videoUrl} controls className="w-full max-h-48 bg-black" />
-              ) : (
-                <div className="mx-4 my-3 rounded-xl bg-slate-900 h-28 flex items-center justify-center">
-                  <p className="text-xs text-slate-500 font-semibold">No video file attached</p>
-                </div>
-              )}
-              {[
-                { label: '360° Crack Scan',  value: previewData.videoAnalysis?.crackScan    || 'All clear' },
-                { label: 'Dark Patch Motion',value: previewData.videoAnalysis?.darkPatch     || 'No anomalies' },
-                { label: 'Shell Deformation',value: previewData.videoAnalysis?.shellDeform   || 'None detected' },
-              ].map(item => (
-                <div key={item.label} className="flex items-center justify-between px-4 py-2.5 border-t border-slate-50 dark:border-white/5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-emerald-500 text-base">✓</span>
-                    <span className="text-xs font-semibold text-slate-800 dark:text-zinc-300">{item.label}</span>
-                  </div>
-                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{item.value}</span>
-                </div>
-              ))}
-            </div>
-
-            {/* ── Sound Analysis ── */}
-            <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl border border-slate-100 dark:border-white/10 shadow-sm overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/10">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-orange-50 dark:bg-orange-500/10 flex items-center justify-center">
-                    <span className="text-orange-500 text-sm">♪</span>
-                  </div>
-                  <div>
-                    <p className="text-xs font-black text-slate-900 dark:text-white">Sound Analysis</p>
-                    <p className="text-[9px] text-slate-400 font-semibold">4-side tap test · resonance check</p>
-                  </div>
-                </div>
-                <span className="text-[10px] font-black px-2.5 py-1 rounded-full border-2" style={{ color: '#16A34A', borderColor: '#16A34A' }}>
-                  {previewData.soundAnalysis?.passCount || 4}/4 PASS
-                </span>
-              </div>
-              {/* 4-side tap visualization */}
-              <div className="px-4 py-3 flex items-center gap-4">
-                <div className="relative w-16 h-16 flex-shrink-0">
-                  <div className="w-10 h-10 rounded-full bg-amber-700 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 shadow-md" />
-                  {[{ pos: 'top-0 left-1/2 -translate-x-1/2', label: 'T' }, { pos: 'bottom-0 left-1/2 -translate-x-1/2', label: 'B' }, { pos: 'top-1/2 left-0 -translate-y-1/2', label: 'L' }, { pos: 'top-1/2 right-0 -translate-y-1/2', label: 'R' }].map(p => (
-                    <span key={p.label} className={`absolute ${p.pos} w-4 h-4 bg-emerald-500 rounded-full border-2 border-white flex items-center justify-center`}>
-                      <span className="text-[7px] text-white font-black">✓</span>
-                    </span>
-                  ))}
-                </div>
-                <div className="flex-1 space-y-1.5">
-                  {[
-                    { side: 'TOP',   val: previewData.soundAnalysis?.top   || 'Deep resonance', hz: previewData.soundAnalysis?.topHz   || '180 Hz' },
-                    { side: 'BTM',   val: previewData.soundAnalysis?.btm   || 'Full echo',      hz: previewData.soundAnalysis?.btmHz   || '175 Hz' },
-                    { side: 'LEFT',  val: previewData.soundAnalysis?.left  || 'Clear hollow',   hz: previewData.soundAnalysis?.leftHz  || '182 Hz' },
-                    { side: 'RIGHT', val: previewData.soundAnalysis?.right || 'Clear hollow',   hz: previewData.soundAnalysis?.rightHz || '179 Hz' },
-                  ].map(s => (
-                    <div key={s.side} className="flex items-center gap-2">
-                      <span className="text-[8px] font-black bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-zinc-400 px-1.5 py-0.5 rounded w-8 text-center">{s.side}</span>
-                      <span className="text-[10px] font-semibold text-slate-700 dark:text-zinc-300 flex-1">{s.val}</span>
-                      <span className="text-[10px] font-bold text-slate-400">{s.hz}</span>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+              {filtered.map((r) => (
+                <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.02] transition-colors group">
+                  <td className="px-4 md:px-8 py-4 font-mono text-xs font-bold text-slate-500 dark:text-zinc-500 uppercase tracking-tight whitespace-nowrap">{r.id}</td>
+                  <td className="px-4 md:px-8 py-4 text-slate-700 dark:text-zinc-300 text-xs md:text-sm font-bold whitespace-nowrap">{r.date}</td>
+                  <td className="px-4 md:px-8 py-4">
+                    <div className="flex items-center gap-2">
+                      <p className="text-slate-900 dark:text-white font-extrabold text-sm tracking-tight">{r.userName}</p>
+                      {r.isGuest && (
+                        <span className="text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-orange-50 dark:bg-orange-500/15 text-[#F76B35] dark:text-orange-300 border border-orange-200 dark:border-orange-500/30">
+                          Guest
+                        </span>
+                      )}
                     </div>
-                  ))}
+                    <p className="text-slate-500 dark:text-zinc-500 text-[10px] font-bold mt-0.5 uppercase tracking-widest">{r.userId}</p>
+                  </td>
+                  <td className="px-4 md:px-8 py-4 text-slate-600 dark:text-zinc-400 text-xs md:text-sm font-semibold whitespace-nowrap">{r.phone}</td>
+                  <td className="px-4 md:px-8 py-4 text-slate-600 dark:text-zinc-400 text-xs md:text-sm font-semibold">{r.location}</td>
+                  <td className="px-4 md:px-8 py-4">
+                    <p className="text-slate-900 dark:text-zinc-300 font-extrabold text-xs md:text-sm tracking-tight leading-tight">{r.batchName}</p>
+                  </td>
+                  <td className="px-4 md:px-8 py-4"><ScoreBadge score={r.score} /></td>
+                  <td className="px-4 md:px-8 py-4 text-right">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        onClick={() => handlePreview(r)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/30 text-[#F76B35] dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-500/25 rounded-full text-[10px] font-black uppercase tracking-widest transition-all"
+                      >
+                        <Eye size={13} />
+                        View
+                      </button>
+                      <button
+                        onClick={() => handleDownload(r)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-white/10 rounded-full text-[10px] font-black uppercase tracking-widest transition-all"
+                      >
+                        <Download size={13} className="text-indigo-500" />
+                        PDF
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filtered.length === 0 && (
+            <div className="py-20 text-center">
+              <p className="text-slate-500 dark:text-zinc-500 text-sm font-bold uppercase tracking-widest">
+                {loading ? 'Loading scan reports from AWS DynamoDB…' : 'No matching reports in AWS DynamoDB.'}
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="px-4 md:px-8 py-4 border-t border-slate-100 dark:border-white/5 bg-slate-50/50 dark:bg-transparent">
+          <p className="text-slate-500 dark:text-zinc-500 text-[10px] font-black uppercase tracking-widest">
+            Displaying {filtered.length} live reports from AWS DynamoDB
+          </p>
+        </div>
+      </div>
+
+      {/* ── ANALYSIS RESULT MODAL (Aligned with Mobile App Warm Tangerine UI) ── */}
+      {previewData && gradeMeta && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4" onClick={() => setPreviewData(null)}>
+          <div
+            className="bg-[#F7F6F2] dark:bg-[#141518] rounded-3xl shadow-2xl border border-slate-200 dark:border-white/10 w-full max-w-lg overflow-hidden max-h-[92vh] flex flex-col"
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between px-5 py-4 bg-white dark:bg-[#1a1b1f] border-b border-slate-200/80 dark:border-white/10 flex-shrink-0">
+              <div className="min-w-0">
+                <p className="text-[10px] font-black text-[#F76B35] uppercase tracking-widest">Analysis Result</p>
+                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">{previewData.id}</h2>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <button
+                  onClick={() => handleDownload(previewData)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-white rounded-full text-[10px] font-black uppercase tracking-wider shadow transition-opacity hover:opacity-95"
+                  style={{ background: 'linear-gradient(180deg, #FF854A 0%, #FF7138 100%)' }}
+                >
+                  <Download size={12} /> Print / PDF
+                </button>
+                <button
+                  onClick={() => setPreviewData(null)}
+                  className="p-2 rounded-full text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-white/10"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Body */}
+            <div className="overflow-y-auto flex-1 p-4 sm:p-5 space-y-4">
+
+              {/* Score Gauge Card */}
+              <div className="bg-white dark:bg-[#1a1b1f] rounded-2xl border border-[#eeebe0] dark:border-white/10 p-5 text-center shadow-sm">
+                <p className="text-[10px] font-extrabold text-slate-400 dark:text-zinc-500 uppercase tracking-[0.2em] mb-1">Quality Score</p>
+                <p className="text-5xl sm:text-6xl font-black text-slate-900 dark:text-white tracking-tighter leading-none">{previewData.score}%</p>
+                <p className="text-xs font-bold mt-2" style={{ color: gradeMeta.accent }}>
+                  ● Recent Scan · {previewData.date}
+                </p>
+
+                <ReportSpeedometer score={previewData.score} />
+
+                <div className="grid grid-cols-2 gap-3 mt-2">
+                  <div className="rounded-xl py-3 px-3 bg-[#FFF6F0] dark:bg-orange-500/10 border border-[#FFB58F]/50 dark:border-orange-500/25">
+                    <p className="text-[10px] font-black text-[#FF7138] dark:text-orange-300 uppercase tracking-widest">Good</p>
+                    <p className="text-2xl font-black text-[#FF7138] dark:text-orange-300 mt-0.5">{previewData.score}%</p>
+                  </div>
+                  <div className="rounded-xl py-3 px-3 bg-[#FEF2F2] dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/25">
+                    <p className="text-[10px] font-black text-rose-600 dark:text-rose-400 uppercase tracking-widest">Bad</p>
+                    <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5">{100 - previewData.score}%</p>
+                  </div>
                 </div>
               </div>
-              {previewData.audioUrl ? (
-                <div className="px-4 pb-4">
-                  <audio src={previewData.audioUrl} controls className="w-full" />
+
+              {/* Pooja Quality Grade Card */}
+              <div
+                className="bg-white dark:bg-[#1a1b1f] rounded-2xl border border-[#eeebe0] dark:border-white/10 p-4 flex items-center justify-between gap-3 shadow-sm"
+                style={{ borderLeft: `4px solid ${gradeMeta.accent}` }}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-full bg-[#FFF6F0] dark:bg-orange-500/15 flex items-center justify-center flex-shrink-0 text-[#FF7138] font-black">
+                    ★
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-black text-slate-900 dark:text-white truncate">Pooja Quality</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400 font-semibold truncate">{gradeMeta.title}</p>
+                  </div>
                 </div>
-              ) : (
-                <div className="mx-4 mb-4 h-10 rounded-xl bg-slate-900 flex items-center justify-center">
-                  <div className="flex gap-0.5 items-center">
-                    {[...Array(24)].map((_, i) => (
-                      <div key={i} className="bg-emerald-500 rounded-full w-1" style={{ height: `${8 + Math.abs(Math.sin(i * 1.2)) * 20}px`, opacity: 0.7 + Math.random() * 0.3 }} />
+                <span
+                  className="text-[10px] font-black px-3 py-1.5 rounded-full border flex-shrink-0"
+                  style={{ color: gradeMeta.accent, borderColor: `${gradeMeta.accent}66`, background: `${gradeMeta.accent}14` }}
+                >
+                  {gradeMeta.code}
+                </span>
+              </div>
+
+              <p className="text-[10px] font-extrabold text-slate-400 dark:text-zinc-500 uppercase tracking-[0.18em] px-1">3-Level Inspection</p>
+
+              {/* Picture Analysis Card */}
+              <div className="bg-white dark:bg-[#1a1b1f] rounded-2xl border border-[#eeebe0] dark:border-white/10 shadow-sm overflow-hidden">
+                <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-slate-100 dark:border-white/10">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-[#FFF6F0] dark:bg-orange-500/15 flex items-center justify-center text-[#FF7138] flex-shrink-0">
+                      <Camera size={16} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-slate-900 dark:text-white">Picture Analysis</p>
+                      <p className="text-[10px] text-slate-400 dark:text-zinc-500 font-semibold truncate">Visual surface photo &amp; model output</p>
+                    </div>
+                  </div>
+                  <span className={`text-[10px] font-black px-2.5 py-1 rounded-full border flex-shrink-0 ${picBadge.cls}`}>
+                    {picBadge.text}
+                  </span>
+                </div>
+
+                {mediaUrls.loading ? (
+                  <p className="px-4 py-5 text-xs text-slate-400 dark:text-zinc-500 text-center font-semibold">Loading attached photo...</p>
+                ) : mediaUrls.photos.length > 0 ? (
+                  <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {mediaUrls.photos.map((src, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setLightboxUrl(src)}
+                        className="group relative block w-full text-left rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-black cursor-pointer"
+                      >
+                        <img src={src} alt={`Scan ${i + 1}`} className="w-full h-44 object-cover group-hover:opacity-90 transition-opacity" />
+                        <span className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-black/70 text-white text-[10px] font-bold flex items-center gap-1">
+                          <ZoomIn size={11} /> Click to preview
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mx-4 my-3 rounded-xl bg-slate-100 dark:bg-black/30 h-20 flex items-center justify-center border border-dashed border-slate-300 dark:border-white/10">
+                    <p className="text-xs text-slate-500 dark:text-zinc-500 font-semibold">No image attached to this report</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Video Analysis Card */}
+              <div className="bg-white dark:bg-[#1a1b1f] rounded-2xl border border-[#eeebe0] dark:border-white/10 shadow-sm overflow-hidden">
+                <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-slate-100 dark:border-white/10">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-[#FFF6F0] dark:bg-orange-500/15 flex items-center justify-center text-[#FF7138] flex-shrink-0">
+                      <Play size={15} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-slate-900 dark:text-white">Video Analysis</p>
+                      <p className="text-[10px] text-slate-400 dark:text-zinc-500 font-semibold truncate">6-second rotation capture</p>
+                    </div>
+                  </div>
+                  <span className={`text-[10px] font-black px-2.5 py-1 rounded-full border flex-shrink-0 ${vidBadge.cls}`}>
+                    {vidBadge.text}
+                  </span>
+                </div>
+
+                {mediaUrls.loading ? (
+                  <p className="px-4 py-5 text-xs text-slate-400 dark:text-zinc-500 text-center font-semibold">Loading attached video...</p>
+                ) : mediaUrls.video ? (
+                  <div className="p-4 space-y-2">
+                    <video
+                      src={mediaUrls.video}
+                      controls
+                      playsInline
+                      preload="auto"
+                      onLoadedMetadata={(e) => {
+                        const el = e.currentTarget;
+                        if (el.duration === Infinity) {
+                          el.currentTime = 1e6;
+                          const restore = () => { el.currentTime = 0; el.removeEventListener('timeupdate', restore); };
+                          el.addEventListener('timeupdate', restore);
+                        }
+                      }}
+                      className="w-full max-h-64 rounded-xl bg-black border border-slate-200 dark:border-white/10"
+                    />
+                    <div className="flex justify-end">
+                      <a href={mediaUrls.video} target="_blank" rel="noopener noreferrer" className="text-[11px] font-bold text-[#FF7138] hover:underline flex items-center gap-1">
+                        <ExternalLink size={11} /> Open / Download Video
+                      </a>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mx-4 my-3 rounded-xl bg-slate-100 dark:bg-black/30 h-20 flex items-center justify-center border border-dashed border-slate-300 dark:border-white/10">
+                    <p className="text-xs text-slate-500 dark:text-zinc-500 font-semibold">No video attached to this report</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Sound Analysis Card */}
+              <div className="bg-white dark:bg-[#1a1b1f] rounded-2xl border border-[#eeebe0] dark:border-white/10 shadow-sm overflow-hidden">
+                <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-slate-100 dark:border-white/10">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-[#FFF6F0] dark:bg-orange-500/15 flex items-center justify-center text-[#FF7138] flex-shrink-0">
+                      <Volume2 size={16} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-slate-900 dark:text-white">Sound Analysis</p>
+                      <p className="text-[10px] text-slate-400 dark:text-zinc-500 font-semibold truncate">Tap audio Good / Bad detection</p>
+                    </div>
+                  </div>
+                  <span className={`text-[10px] font-black px-2.5 py-1 rounded-full border flex-shrink-0 ${audBadge.cls}`}>
+                    {audBadge.text}
+                  </span>
+                </div>
+
+                <div className="p-4 flex items-center gap-4">
+                  <div className="relative w-16 h-16 flex-shrink-0">
+                    <div className="w-10 h-10 rounded-full bg-[#C26A38] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 shadow-md" />
+                    {['top-0 left-1/2 -translate-x-1/2', 'bottom-0 left-1/2 -translate-x-1/2', 'top-1/2 left-0 -translate-y-1/2', 'top-1/2 right-0 -translate-y-1/2'].map((pos, idx) => (
+                      <span
+                        key={idx}
+                        className={`absolute ${pos} w-4 h-4 rounded-full border-2 border-white dark:border-[#1a1b1f] flex items-center justify-center text-[8px] font-black text-white ${
+                          soundOverallPass ? 'bg-[#FF854A]' : 'bg-rose-500'
+                        }`}
+                      >
+                        {soundOverallPass ? '✓' : '!'}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex-1 grid grid-cols-2 gap-2">
+                    {['TOP', 'BTM', 'LEFT', 'RIGHT'].map((side) => (
+                      <div key={side} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
+                        <span className="text-[9px] font-black text-slate-500 dark:text-zinc-400">{side}</span>
+                        <span className={`text-[10px] font-bold ${
+                          previewData.audioScore === null
+                            ? 'text-slate-400 dark:text-zinc-500'
+                            : soundOverallPass
+                              ? 'text-[#F76B35] dark:text-orange-300'
+                              : 'text-rose-600 dark:text-rose-400'
+                        }`}>
+                          {previewData.audioScore === null ? 'Not analysed' : soundOverallPass ? 'Good' : 'Bad'}
+                        </span>
+                      </div>
                     ))}
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* ── Info Strip ── */}
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                { label: 'Account', value: previewData.userName },
-                { label: 'Location', value: previewData.location },
-                { label: 'Mobile', value: previewData.phone },
-                { label: 'Report ID', value: previewData.id },
-              ].map(({ label, value }) => (
-                <div key={label} className="bg-slate-50 dark:bg-white/5 rounded-xl px-3 py-2.5">
-                  <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{label}</p>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white mt-0.5 truncate">{value || '—'}</p>
-                </div>
-              ))}
-            </div>
+                {mediaUrls.loading ? (
+                  <p className="px-4 pb-4 text-xs text-slate-400 dark:text-zinc-500 text-center font-semibold">Loading tap audio...</p>
+                ) : mediaUrls.audio ? (
+                  <div className="px-4 pb-4 space-y-2">
+                    <audio
+                      src={mediaUrls.audio}
+                      controls
+                      preload="auto"
+                      onLoadedMetadata={(e) => {
+                        const el = e.currentTarget;
+                        if (el.duration === Infinity) {
+                          el.currentTime = 1e6;
+                          const restore = () => { el.currentTime = 0; el.removeEventListener('timeupdate', restore); };
+                          el.addEventListener('timeupdate', restore);
+                        }
+                      }}
+                      className="w-full"
+                    />
+                    <div className="flex justify-end">
+                      <a href={mediaUrls.audio} target="_blank" rel="noopener noreferrer" className="text-[11px] font-bold text-[#FF7138] hover:underline flex items-center gap-1">
+                        <ExternalLink size={11} /> Open / Download Audio
+                      </a>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mx-4 mb-4 rounded-xl bg-slate-100 dark:bg-black/30 py-3 flex items-center justify-center border border-dashed border-slate-300 dark:border-white/10">
+                    <p className="text-xs text-slate-500 dark:text-zinc-500 font-semibold">No tap audio attached to this report</p>
+                  </div>
+                )}
+              </div>
 
-          </div>{/* end scrollable body */}
+              {/* Clean 2x2 Info Strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {[
+                  { icon: User, label: 'Account', value: previewData.userName },
+                  { icon: MapPin, label: 'Location', value: previewData.location },
+                  { icon: Phone, label: 'Mobile', value: previewData.phone },
+                  { icon: FileText, label: 'Report ID', value: previewData.id },
+                ].map(({ icon: Icon, label, value }) => (
+                  <div key={label} className="bg-white dark:bg-[#1a1b1f] rounded-xl px-3.5 py-2.5 border border-[#eeebe0] dark:border-white/10 flex items-center gap-2.5">
+                    <Icon size={14} className="text-[#FF7138] flex-shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-[9px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-widest">{label}</p>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white mt-0.5 truncate">{value || '—'}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+            </div>
+          </div>
         </div>
-      </div>
-    )}
-  </>);
-}
+      )}
 
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <div className="relative max-w-3xl w-full flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+            <div className="w-full flex items-center justify-between text-white">
+              <span className="text-xs font-bold uppercase tracking-widest text-zinc-300">Captured Scan Photo Preview</span>
+              <div className="flex items-center gap-2">
+                <a
+                  href={lightboxUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1"
+                >
+                  <ExternalLink size={12} /> Open Fullscreen
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLightboxUrl(null)}
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
+                  aria-label="Close image preview"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+            <img src={lightboxUrl} alt="Full captured scan" className="max-h-[82vh] w-auto rounded-2xl border border-white/15 shadow-2xl object-contain bg-black" />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

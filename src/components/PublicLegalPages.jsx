@@ -1,11 +1,18 @@
-import React from 'react';
-import { Shield, Lock, FileText, ArrowLeft, Trash2, Mail } from 'lucide-react';
+import React, { useEffect } from 'react';
+import '../index.css';
+import { Trash2, Mail } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import PublicBackButton from './common/PublicBackButton';
 
 export function PublicPrivacyPolicy() {
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, []);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 py-12 px-4 sm:px-6 lg:px-8 font-sans">
       <div className="max-w-3xl mx-auto bg-white p-8 sm:p-12 rounded-2xl shadow-sm border border-slate-200">
+        <PublicBackButton />
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
             🌴
@@ -60,17 +67,23 @@ export function PublicPrivacyPolicy() {
           </section>
 
           <section>
-            <h2 className="text-base font-bold text-slate-900 mb-2">5. Grievance Redressal Officer</h2>
+            <h2 className="text-base font-bold text-slate-900 mb-2">5. Merchant Details &amp; Grievance Redressal Officer</h2>
             <div className="bg-slate-100 p-4 rounded-xl text-xs space-y-1 text-slate-800">
-              <p><strong>Grievance Officer:</strong> Compliance & Data Protection Cell</p>
-              <p><strong>Email:</strong> Globaltubingscomponents@gmail.com</p>
-              <p><strong>Jurisdiction:</strong> Pollachi / Coimbatore, Tamil Nadu, India</p>
+              <p><strong>Merchant Entity:</strong> GLOBAL TUBINGS COMPONENTS (Pooja Coconut Scan AI)</p>
+              <p><strong>Postal Address:</strong> No 45, Padavattamman Industrial Estate, SIDCO, Ambattur, Tiruvallur, Chennai, Tamil Nadu - 600098</p>
+              <p><strong>Phone:</strong> +91 9498370926</p>
+              <p><strong>Email:</strong> globaltubingscomponents@gmail.com</p>
+              <p><strong>Grievance Officer:</strong> Compliance &amp; Data Protection Cell</p>
             </div>
           </section>
         </div>
 
-        <div className="mt-8 pt-6 border-t border-slate-200 flex justify-between items-center text-xs text-slate-500">
-          <Link to="/terms" className="text-emerald-600 hover:underline font-medium">Terms of Service</Link>
+        <div className="mt-8 pt-6 border-t border-slate-200 flex flex-wrap justify-between items-center gap-3 text-xs text-slate-500">
+          <div className="flex flex-wrap gap-4">
+            <Link to="/pricing" className="text-emerald-600 hover:underline font-medium">Plans &amp; Pricing</Link>
+            <Link to="/terms" className="text-emerald-600 hover:underline font-medium">Terms of Service</Link>
+            <Link to="/refund-policy" className="text-emerald-600 hover:underline font-medium">Refund Policy</Link>
+          </div>
           <Link to="/admin/login" className="text-slate-400 hover:text-slate-600">Admin Portal</Link>
         </div>
       </div>
@@ -79,9 +92,14 @@ export function PublicPrivacyPolicy() {
 }
 
 export function PublicTermsOfService() {
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, []);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 py-12 px-4 sm:px-6 lg:px-8 font-sans">
       <div className="max-w-3xl mx-auto bg-white p-8 sm:p-12 rounded-2xl shadow-sm border border-slate-200">
+        <PublicBackButton />
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
             📜
@@ -118,8 +136,12 @@ export function PublicTermsOfService() {
           </section>
         </div>
 
-        <div className="mt-8 pt-6 border-t border-slate-200 flex justify-between items-center text-xs text-slate-500">
-          <Link to="/privacy" className="text-emerald-600 hover:underline font-medium">Privacy Policy</Link>
+        <div className="mt-8 pt-6 border-t border-slate-200 flex flex-wrap justify-between items-center gap-3 text-xs text-slate-500">
+          <div className="flex flex-wrap gap-4">
+            <Link to="/pricing" className="text-emerald-600 hover:underline font-medium">Plans &amp; Pricing</Link>
+            <Link to="/privacy" className="text-emerald-600 hover:underline font-medium">Privacy Policy</Link>
+            <Link to="/refund-policy" className="text-emerald-600 hover:underline font-medium">Refund Policy</Link>
+          </div>
           <Link to="/admin/login" className="text-slate-400 hover:text-slate-600">Admin Portal</Link>
         </div>
       </div>
@@ -128,9 +150,14 @@ export function PublicTermsOfService() {
 }
 
 export function PublicAccountDeletion() {
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, []);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 py-12 px-4 sm:px-6 lg:px-8 font-sans">
       <div className="max-w-2xl mx-auto bg-white p-8 sm:p-12 rounded-2xl shadow-sm border border-slate-200">
+        <PublicBackButton />
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center font-bold">
             <Trash2 className="w-5 h-5" />

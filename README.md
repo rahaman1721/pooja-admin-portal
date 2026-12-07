@@ -1,3 +1,7 @@
+<div align="center">
+  <img src="assets/animated-banner.svg" width="100%" alt="Pooja Coconut Scan AI — Admin Portal" />
+</div>
+
 # 🥥 Pooja Coconut Scan AI — Enterprise Admin & B2B Trading Portal
 
 [![Production Build](https://img.shields.io/badge/Build-Passing-brightgreen.svg?style=for-the-badge&logo=vite)](https://vitejs.dev/)

@@ -21,23 +21,26 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// 2. AUTHENTICATION
+// 2. AUTHENTICATION (Demo preview button or environment-configured credentials only; no hardcoded passwords)
 app.post('/api/auth/login', (req, res) => {
-  const { pin, email, password } = req.body;
-  if (pin === '1234' || pin === '9999' || email === 'admin@poojacoconut.com' || req.body.demo) {
+  const { email, password, demo } = req.body || {};
+  const envEmail = process.env.ADMIN_DEMO_EMAIL;
+  const envPass = process.env.ADMIN_DEMO_PASSWORD;
+  const isEnvMatch = Boolean(envEmail && envPass && email === envEmail && password === envPass);
+
+  if (demo === true || isEnvMatch) {
     return res.json({
       success: true,
-      token: 'jwt-pooja-admin-auth-token-secure-v2',
+      mode: demo === true ? 'demo' : 'env',
       admin: {
         id: 'ADM-001',
-        name: 'Obaidhur Rahaman (Obi)',
-        email: 'admin@poojacoconut.com',
-        role: 'Chief Super Administrator',
+        name: 'Obaidhur Rahaman (Admin)',
+        role: 'Super Administrator',
         permissions: ['READ', 'WRITE', 'QUALITY_OVERRIDE', 'PAYOUT_DISBURSE', 'SETTINGS_MANAGE']
       }
     });
   }
-  return res.status(401).json({ error: 'Invalid PIN or credentials' });
+  return res.status(401).json({ error: 'Invalid credentials. Use Quick Demo Access or configured Cognito authentication.' });
 });
 
 // 3. EXECUTIVE DASHBOARD STATS

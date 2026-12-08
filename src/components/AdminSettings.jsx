@@ -8,7 +8,7 @@ const SETTINGS_KEY = 'ps_admin_settings';
 
 const DEFAULT_SETTINGS = {
   platformName: 'Pooja Coconut Scan AI',
-  adminEmail: 'admin@poojascans.com',
+  adminEmail: '',
   currency: 'INR (₹)',
   privacyModel: 'Edge AI — On-device',
   otpExpiry: '5',

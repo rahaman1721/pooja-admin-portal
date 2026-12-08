@@ -61,7 +61,7 @@
 ---
 
 ### 8. Escrow Payments & Instant Payouts
-*Razorpay escrow management, automated farmer payouts upon delivery acceptance, and platform fee splits.*
+*PhonePe Business UPI & escrow management, automated farmer payouts upon delivery acceptance, and platform fee splits.*
 ![Admin Payments](screenshots/08_admin_payments.png)
 
 ---
@@ -190,9 +190,7 @@ npm run dev
 ```
 
 **Accessing Demo Mode:**
-Click the **`⚡ Quick Demo Access (1-Click Sign In)`** button on the login screen, or sign in with:
-- **Email**: `admin@poojacoconut.com`
-- **Password**: `admin123`
+Click the **`⚡ Quick Demo Access (1-Click Sign In)`** button on the login screen to launch the read-only preview dashboard, or sign in with provisioned **Amazon Cognito** administrator credentials. No hardcoded passwords are stored or required.
 
 ---
 

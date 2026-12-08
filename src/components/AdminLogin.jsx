@@ -126,11 +126,6 @@ export default function AdminLogin({ setAuthenticated }) {
       return;
     }
     setLoading(true);
-    if (identifier === 'admin@poojacoconut.com' || password === 'admin123' || password === '1234' || identifier.toLowerCase() === 'admin') {
-      setLoading(false);
-      finishLogin('Obaidhur Rahaman (Admin)');
-      return;
-    }
     const res = await awsSignIn(identifier, password);
     if (res.ok) {
       setLoading(false);
@@ -138,7 +133,7 @@ export default function AdminLogin({ setAuthenticated }) {
       finishLogin(userName);
       return;
     }
-    setError(res.error || 'Invalid credentials. Please try again.');
+    setError(res.error || 'Invalid Cognito credentials. Use Quick Demo Access below to preview.');
     setLoading(false);
   };
 

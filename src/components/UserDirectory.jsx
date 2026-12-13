@@ -5,7 +5,7 @@ import { useToast } from '../context/toastContextValue';
 import UserDetailModal from './UserDetailModal';
 
 const AVATAR_COLORS = ['bg-indigo-600','bg-purple-600','bg-emerald-600','bg-amber-500','bg-rose-600','bg-pink-600','bg-cyan-600','bg-orange-500'];
-const ROLE_TABS = ['ALL','BUYER','SELLER','GUEST'];
+const ROLE_TABS = ['ALL','BUYER','SELLER','BOTH','GUEST'];
 
 function parseCoordsFromLocation(loc) {
   if (!loc) return null;
@@ -55,7 +55,13 @@ export default function UserDirectory() {
         const avgScore = userScans.length > 0
           ? Math.round(userScans.reduce((acc, s) => acc + (Number(s.qualityScore) || 0), 0) / userScans.length)
           : null;
-        const rawLoc = u.location || 'Location Pending';
+        const isPlaceholderLoc = (val) => !val || /^(location pending|gps pending|tamil nadu, india|pollachi, tamil nadu)$/i.test(String(val).trim());
+        const scanLoc = userScans
+          .map((ins) => {
+            try { return JSON.parse(ins.inspectorNotes || '{}')?.location; } catch { return ''; }
+          })
+          .find((loc) => !isPlaceholderLoc(loc));
+        const rawLoc = !isPlaceholderLoc(u.location) ? u.location : (scanLoc || u.location || 'Location Pending');
         const parsedCoords = (u.lat && u.lng) ? [u.lat, u.lng] : parseCoordsFromLocation(rawLoc);
         mapped.push({
           id: u.id || uid,
@@ -64,7 +70,7 @@ export default function UserDirectory() {
           email: u.email || '—',
           phone: u.phone || (isGuestUser ? 'Guest Device' : '—'),
           role: isGuestUser ? 'GUEST' : (rawRole || 'buyer').toUpperCase(),
-          title: isGuestUser ? 'Guest' : (rawRole === 'seller' ? 'Seller' : 'Buyer'),
+          title: isGuestUser ? 'Guest' : (rawRole === 'both' ? 'Buyer & Seller' : rawRole === 'seller' ? 'Seller' : 'Buyer'),
           businessName: u.businessName || '',
           gstNumber: u.gstNumber || '',
           location: rawLoc,
@@ -212,7 +218,9 @@ export default function UserDirectory() {
                   <p className="text-slate-900 dark:text-white font-bold text-sm truncate">{user.name}</p>
                   <div className="flex items-center gap-1.5 mt-0.5">
                     <span className={`text-[9px] px-2 py-0.5 rounded-full font-black uppercase tracking-widest border ${
-                      user.role==='SELLER'
+                      user.role==='BOTH'
+                        ? 'bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-500/20'
+                        : user.role==='SELLER'
                         ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20'
                         : user.role==='GUEST'
                         ? 'bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-500/20'

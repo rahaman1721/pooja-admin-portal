@@ -1,6 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Sun, Moon, Bell, X, CheckCheck, Wifi, WifiOff, Menu } from 'lucide-react';
-import { awsClient } from '../services/awsService';
+import { awsClient, awsService } from '../services/awsService';
+import { fetchAllGlobalChatsFromAWS } from '../utils/awsSync';
+import { isImportantAdminNotification, resolveNotificationRoute } from '../utils/adminNotifFilter';
 
 const READ_NOTIFS_KEY = 'ps_read_notif_ids';
 
@@ -33,10 +36,55 @@ const saveAllReadIds = (idsToSave) => {
 const formatNotif = (n, i, readIds) => {
   const notifId = n.id || n.notificationId || `NOTIF-${100 + i}`;
   const isReadLocally = readIds.includes(notifId) || n.isRead === true;
+  const rawMessage = n.message || n.body || '';
+  let title = n.title || 'System Notification';
+  let body = rawMessage || 'Platform activity recorded.';
+  let category = n.category || n.type || 'alert';
+
+  if (
+    String(n.type || '').toLowerCase() === 'payment_recorded' ||
+    (typeof rawMessage === 'string' && rawMessage.trim().startsWith('{'))
+  ) {
+    try {
+      const parsed = JSON.parse(rawMessage);
+      if (parsed && (parsed.amount !== undefined || parsed.paymentType || parsed.paymentId)) {
+        const pType = String(parsed.paymentType || '').toLowerCase();
+        const amtStr = `₹${Number(parsed.amount || 0).toLocaleString('en-IN')}`;
+        const who = parsed.userName || parsed.userId || '';
+        const desc = parsed.description || '';
+
+        if (pType === 'subscription') {
+          category = 'Subscription';
+          if (!n.title || title === 'Payment Recorded') title = 'Subscription Payment';
+        } else if (pType === 'scan_credit') {
+          category = 'Scan Recharge';
+          if (!n.title || title === 'Payment Recorded') title = 'Scan Pack Recharge (₹0.59 / 2 scans)';
+        } else if (pType === 'refund' || String(parsed.status || '').toLowerCase() === 'refunded') {
+          category = 'Refund';
+          if (!n.title || title === 'Payment Recorded') title = 'Refund Initiated';
+        } else {
+          category = 'Payment';
+          if (!n.title) title = 'Payment Recorded';
+        }
+
+        const parts = [amtStr];
+        if (desc) parts.push(desc);
+        if (who) parts.push(`by ${who}`);
+        body = parts.join(' — ');
+      }
+    } catch {
+      // keep raw message when payload is not valid JSON
+    }
+  }
+
+  const route = n.route || resolveNotificationRoute({ ...n, title, body, category });
   return {
     id: notifId,
-    title: n.title || 'System Notification',
-    body: n.message || n.body || 'Platform activity recorded.',
+    title,
+    body,
+    category,
+    route,
+    createdMs: new Date(n.createdAt || 0).getTime(),
     time: n.createdAt
       ? new Date(n.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
       : 'Recent',
@@ -45,37 +93,135 @@ const formatNotif = (n, i, readIds) => {
 };
 
 export default function AdminHeader({ title, dark, setDark, onMenuClick }) {
+  const navigate = useNavigate();
   const [showNotif, setShowNotif]   = useState(false);
   const [notifs, setNotifs]         = useState([]);
   const [connected, setConnected]   = useState(false); // real-time status
   const notifRef                    = useRef(null);
   const subRef                      = useRef(null);     // subscription handle
 
-  /* ── AppSync Real-time Subscription ── */
+  /* ── Merge important Notification records + Support Tickets + Disputes + Chats (excluding routine scans) ── */
   useEffect(() => {
     let cancelled = false;
+    let extraItems = [];
 
-    const subscribe = () => {
+    const buildMergedList = (notifItems = []) => {
+      const readIds = getReadIds();
+      const filteredAws = (notifItems || []).filter(isImportantAdminNotification);
+      const combined = [...filteredAws, ...extraItems]
+        .slice()
+        .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+        .slice(0, 50)
+        .map((n, i) => formatNotif(n, i, readIds));
+      return combined;
+    };
+
+    const loadExtraOperationalAlerts = async () => {
+      try {
+        const [tickets, payments, trades, convos] = await Promise.all([
+          awsService.fetchSupportTickets().catch(() => []),
+          awsService.fetchEscrowPayments().catch(() => []),
+          awsService.fetchTrades().catch(() => []),
+          fetchAllGlobalChatsFromAWS().catch(() => []),
+        ]);
+        if (cancelled) return;
+
+        const alerts = [];
+        (tickets || [])
+          .filter((t) => ['open', 'in_progress', 'Open', 'In Progress'].includes(String(t.status || 'open')))
+          .slice(0, 10)
+          .forEach((t) => {
+            alerts.push({
+              id: `SUPPORT-${t.id || t.ticketId}`,
+              title: `Support Ticket: ${t.subject || 'User Request'}`,
+              body: `${t.userName || t.userId || 'User'} (${t.status || 'Open'})`,
+              category: 'Support Desk',
+              route: '/admin/support',
+              createdAt: t.updatedAt || t.createdAt,
+            });
+          });
+
+        (payments || [])
+          .slice(0, 15)
+          .forEach((p) => {
+            const status = String(p.status || '').toLowerCase();
+            const pType = String(p.paymentType || '').toLowerCase();
+            if (pType === 'scan_credit' || pType === 'subscription' || pType === 'buyer_subscription' || pType === 'seller_subscription') {
+              return;
+            }
+            const amt = `₹${Number(p.amount || 0).toLocaleString('en-IN')}`;
+            const label = p.description || p.paymentId || p.id;
+            let title = 'Payment Recorded';
+            let category = 'Payment';
+            if (status === 'disputed') {
+              title = 'Payment Dispute Alert';
+              category = 'Dispute';
+            } else if (status === 'refunded' || pType === 'refund') {
+              title = 'Payment Refunded';
+              category = 'Refund';
+            } else if (status === 'held') {
+              title = 'Escrow Payment Held';
+            } else if (status === 'released') {
+              title = 'Escrow Payout Released';
+            }
+            alerts.push({
+              id: `PAY-${p.id || p.paymentId}-${p.status || 'recorded'}`,
+              title,
+              body: `${amt} (${label})`,
+              category,
+              route: status === 'disputed' ? '/admin/disputes' : '/admin/payments',
+              createdAt: p.refundedAt || p.releasedAt || p.heldAt || p.createdAt,
+            });
+          });
+
+        (trades || [])
+          .filter((tr) => String(tr.status || '').toLowerCase() === 'disputed')
+          .slice(0, 10)
+          .forEach((tr) => {
+            alerts.push({
+              id: `TRD-DISPUTE-${tr.id || tr.tradeId}`,
+              title: `Trade Dispute: ${tr.coconutVariety || 'Order'}`,
+              body: `${tr.buyerName || 'Buyer'} vs ${tr.sellerName || 'Seller'}`,
+              category: 'Dispute',
+              route: '/admin/disputes',
+              createdAt: tr.updatedAt || tr.createdAt,
+            });
+          });
+
+        (convos || [])
+          .filter((c) => c?.lastMessage)
+          .slice(0, 8)
+          .forEach((c) => {
+            alerts.push({
+              id: `CONVO-${c.id}-${c.lastTs || ''}`,
+              title: `Conversation: ${c.partnerName || c.buyerName || 'Trade Chat'}`,
+              body: String(c.lastMessage || '').slice(0, 90),
+              category: 'Conversations',
+              route: '/admin/conversations',
+              createdAt: c.lastTs ? new Date(c.lastTs).toISOString() : new Date().toISOString(),
+            });
+          });
+
+        extraItems = alerts;
+      } catch {
+        // Ignore transient fetch issues for supplemental alerts
+      }
+    };
+
+    const subscribe = async () => {
+      await loadExtraOperationalAlerts();
       try {
         // observeQuery streams the full list + real-time onCreate/onUpdate/onDelete deltas
-        const sub = awsClient.models.Notification.observeQuery({
-          // Sort newest first if the API supports it; otherwise we sort client-side
-        }).subscribe({
+        const sub = awsClient.models.Notification.observeQuery({}).subscribe({
           next: ({ items, isSynced }) => {
             if (cancelled) return;
-            const readIds = getReadIds();
-            const formatted = items
-              .slice()                                           // avoid mutating original
-              .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
-              .slice(0, 50)                                     // cap at 50 notifications
-              .map((n, i) => formatNotif(n, i, readIds));
-            setNotifs(formatted);
+            setNotifs(buildMergedList(items));
             setConnected(isSynced);
           },
           error: (err) => {
             console.warn('AdminHeader: AppSync subscription error — falling back to poll', err);
             setConnected(false);
-            startFallbackPoll();  // graceful degradation
+            startFallbackPoll();
           },
         });
 
@@ -87,27 +233,22 @@ export default function AdminHeader({ title, dark, setDark, onMenuClick }) {
       }
     };
 
-    /* ── Fallback: 30-second HTTP poll (used only if AppSync sub fails) ── */
+    /* ── Refresh supplemental Support/Dispute/Chat + fallback notification poll every 30s ── */
     let pollInterval = null;
-    const startFallbackPoll = async () => {
-      const poll = async () => {
-        try {
-          const { data } = await awsClient.models.Notification.list();
-          if (cancelled) return;
-          const readIds = getReadIds();
-          const formatted = (data || [])
-            .slice()
-            .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
-            .slice(0, 50)
-            .map((n, i) => formatNotif(n, i, readIds));
-          setNotifs(formatted);
-        } catch (e) {
-          console.warn('AdminHeader: poll error', e);
-        }
-      };
-      await poll();
-      pollInterval = setInterval(poll, 30000); // 30s fallback
+    const poll = async () => {
+      try {
+        await loadExtraOperationalAlerts();
+        const { data } = await awsClient.models.Notification.list();
+        if (cancelled) return;
+        setNotifs(buildMergedList(data || []));
+      } catch (e) {
+        console.warn('AdminHeader: poll error', e);
+      }
     };
+    const startFallbackPoll = async () => {
+      await poll();
+    };
+    pollInterval = setInterval(poll, 30000);
 
     subscribe();
 
@@ -138,9 +279,14 @@ export default function AdminHeader({ title, dark, setDark, onMenuClick }) {
     setNotifs(n => n.map(x => ({ ...x, unread: false })));
   };
 
-  const markSingleRead = (id) => {
+  const markSingleRead = (n) => {
+    const id = typeof n === 'string' ? n : n.id;
     saveReadId(id);
     setNotifs(prev => prev.map(x => x.id === id ? { ...x, unread: false } : x));
+    if (n?.route) {
+      setShowNotif(false);
+      navigate(n.route);
+    }
   };
 
   return (
@@ -229,13 +375,20 @@ export default function AdminHeader({ title, dark, setDark, onMenuClick }) {
                   notifs.map(n => (
                     <div
                       key={n.id}
-                      onClick={() => markSingleRead(n.id)}
+                      onClick={() => markSingleRead(n)}
                       className={`px-4 py-3.5 hover:bg-white/[0.04] transition-colors cursor-pointer ${n.unread ? 'bg-white/[0.02]' : ''}`}
                     >
                       <div className="flex items-start gap-2.5">
                         <div className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${n.unread ? 'bg-emerald-400' : 'bg-transparent'}`} />
                         <div className="flex-1 min-w-0">
-                          <p className="text-white text-xs font-bold">{n.title}</p>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-white text-xs font-bold truncate">{n.title}</p>
+                            {n.category && (
+                              <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-white/10 text-zinc-300 flex-shrink-0">
+                                {n.category}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-zinc-400 text-xs mt-0.5 leading-snug font-medium">{n.body}</p>
                           <p className="text-zinc-600 text-[10px] mt-1 font-semibold">{n.time}</p>
                         </div>

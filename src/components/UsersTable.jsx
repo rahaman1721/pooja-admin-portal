@@ -49,7 +49,7 @@ export default function UsersTable() {
           return {
             id: u.userId || u.id || 'N/A',
             name: u.name || u.email?.split('@')[0] || (isGuestUser ? 'Guest Scanner' : 'Unknown'),
-            tier: u.rating > 4.5 ? 'Platinum' : u.rating > 4 ? 'Gold' : 'Free',
+            tier: String(u.subscriptionPlan || '').toLowerCase() === 'diamond' ? 'Diamond' : String(u.subscriptionPlan || '').toLowerCase() === 'gold' ? 'Gold' : 'Demo',
             email: u.email || '',
             phone: u.phone || '',
             location: u.location ? u.location.toUpperCase() : 'LOCATION PENDING',
@@ -220,7 +220,7 @@ export default function UsersTable() {
                           <p className="text-slate-900 dark:text-white font-bold text-sm tracking-wide flex items-center gap-1.5">
                             {user.name}
                             {user.tier === 'Gold' && <span className="text-amber-500 text-xs">⭐</span>}
-                            {user.tier === 'Platinum' && <span className="text-cyan-500 text-xs">💎</span>}
+                            {user.tier === 'Diamond' && <span className="text-cyan-500 text-xs">💎</span>}
                           </p>
                           {isBlocked && <p className="text-red-500 text-[9px] font-bold uppercase tracking-widest mt-0.5">Blocked Participant</p>}
                         </div>

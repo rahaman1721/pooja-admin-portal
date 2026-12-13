@@ -213,6 +213,9 @@ The backend provides high-performance JSON endpoints for admin management and in
 | `POST` | `/api/phonepe/initiate` | Serverless PhonePe PG v2 OAuth checkout initiation |
 | `GET` | `/api/phonepe/status/:id` | Serverless order payment verification & state sync |
 | `POST` | `/api/phonepe/callback` | SHA-256 authenticated PhonePe payment webhook handler |
+| `POST` | `/api/phonepe/initiate` | Serverless PhonePe PG v2 OAuth checkout initiation |
+| `GET` | `/api/phonepe/status/:id` | Serverless order payment verification & state sync |
+| `POST` | `/api/phonepe/callback` | SHA-256 authenticated PhonePe payment webhook handler |
 
 ---
 

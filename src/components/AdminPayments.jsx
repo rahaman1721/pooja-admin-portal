@@ -65,15 +65,46 @@ export default function AdminPayments() {
 
   const loadPaymentData = async () => {
     try {
-      // Primary: real EscrowPayments + Trades from AWS
-      const [escrowData, tradeData] = await Promise.all([
+      // Primary: real EscrowPayments + Trades + Scan/Subscription Recharge Notifications from AWS
+      const [escrowData, tradeData, notifData] = await Promise.all([
         awsService.fetchEscrowPayments(),
         awsService.fetchTrades().catch(() => []),
+        awsService.fetchNotifications().catch(() => []),
       ]);
       const escrow = Array.isArray(escrowData) ? escrowData : [];
       tradesRef.current = Array.isArray(tradeData) ? tradeData : [];
 
-      // Secondary: pull UserProfiles to surface subscription payments
+      // Parse live PhonePe recharge & plan checkout notifications (₹0.59 packs, Gold ₹499, Diamond ₹1,499)
+      const rechargeNotifs = [];
+      for (const n of notifData || []) {
+        const rawMsg = n.message || '';
+        if (!rawMsg.trim().startsWith('{')) continue;
+        try {
+          const parsed = JSON.parse(rawMsg);
+          const pType = String(parsed.paymentType || '').toLowerCase();
+          if (pType !== 'scan_credit' && pType !== 'subscription' && !parsed.rechargeCategory) continue;
+          const id = parsed.paymentId || n.notificationId || n.id;
+          rechargeNotifs.push({
+            id,
+            paymentId: id,
+            tradeId: parsed.subscriptionPlan ? `PLAN-${String(parsed.subscriptionPlan).toUpperCase()}` : `PACK-${parsed.scansAdded || 2}SC`,
+            type: pType || (parsed.subscriptionPlan ? 'subscription' : 'scan_credit'),
+            status: parsed.status || 'completed',
+            amount: Number(parsed.amount || 0),
+            platformFee: 0,
+            netSellerAmount: Number(parsed.amount || 0),
+            buyerId: parsed.buyerId || n.userId || '—',
+            sellerId: parsed.description || (parsed.subscriptionPlan ? `${parsed.subscriptionPlan} plan` : 'Scan Pack'),
+            userRole: parsed.userRole || 'user',
+            userName: parsed.userName || parsed.userEmail || 'App User',
+            subscriptionPlan: parsed.subscriptionPlan || '',
+            razorpayPaymentId: parsed.gatewayRef || parsed.razorpayPaymentId || 'PhonePe UPI',
+            createdAt: n.createdAt,
+          });
+        } catch { /* ignore non-JSON notification */ }
+      }
+
+      // Secondary: pull UserProfiles to surface subscription payments if not already in Notification ledger
       // (both seller premium + buyer plan subscriptions)
       let subRecords = [];
       try {
@@ -81,30 +112,32 @@ export default function AdminPayments() {
         subRecords = (users || [])
           .filter(u => u.subscriptionPlan || u.subscriptionStatus === 'active' || u.isPremium)
           .map(u => ({
-            id:              `sub_${u.id}`,
-            paymentId:       u.subscriptionPaymentId || `sub_${u.id}`,
-            tradeId:         null,
+            id:              u.subscriptionGrantId || `sub_${u.id}`,
+            paymentId:       u.subscriptionPaymentId || u.subscriptionGrantId || `sub_${u.id}`,
+            tradeId:         u.subscriptionPlan ? `PLAN-${String(u.subscriptionPlan).toUpperCase()}` : null,
             type:            'subscription',
             status:          u.subscriptionStatus || 'subscribed',
-            amount:          u.subscriptionAmount || (u.isPremium ? (() => { console.warn('Subscription amount missing'); return null; })() : 0),
+            amount:          u.subscriptionAmount || (String(u.subscriptionPlan || '').toLowerCase() === 'diamond' ? 1499 : String(u.subscriptionPlan || '').toLowerCase() === 'gold' ? 499 : 0),
             platformFee:     0,
-            netSellerAmount: 0,
-            buyerId:         u.role === 'buyer'  ? (u.name || u.id) : null,
-            sellerId:        u.role === 'seller' ? (u.name || u.id) : null,
+            netSellerAmount: u.subscriptionAmount || 0,
+            buyerId:         u.role === 'buyer' || u.role === 'both' ? (u.name || u.userId || u.id) : null,
+            sellerId:        u.role === 'seller' ? (u.name || u.userId || u.id) : null,
             userRole:        u.role || 'user',
             userName:        u.name || u.email || u.id,
             subscriptionPlan: u.subscriptionPlan || 'Premium',
-            razorpayPaymentId: u.razorpayPaymentId || null,
-            createdAt:       u.subscriptionStartDate || u.createdAt,
+            razorpayPaymentId: u.subscriptionPaymentId || u.razorpayPaymentId || null,
+            createdAt:       u.subscriptionStartAt || u.subscriptionStartDate || u.createdAt,
           }));
       } catch (subErr) {
         console.warn('[AdminPayments] Could not load subscription users:', subErr);
       }
 
-      // Merge: escrow first, then subscriptions (deduplicate by id)
+      // Merge: escrow + recharge notifications + subscriptions (deduplicate by id/paymentId)
       const merged = [...escrow];
-      for (const s of subRecords) {
-        if (!merged.find(e => e.id === s.id)) merged.push(s);
+      for (const r of [...rechargeNotifs, ...subRecords]) {
+        if (!merged.find(e => e.id === r.id || (r.razorpayPaymentId && e.razorpayPaymentId === r.razorpayPaymentId))) {
+          merged.push(r);
+        }
       }
       setPayments(merged);
       setFetchError(false);
@@ -256,6 +289,9 @@ export default function AdminPayments() {
 
     if (activeTab === 'escrow') return p.type === 'escrow' || p.status === 'held';
     if (activeTab === 'matured') return p.status === 'held' && getEscrowHoldStatus(p).isMatured;
+    if (activeTab === 'recharged')
+      return p.type === 'scan_credit' || p.type === 'subscription' || p.status === 'subscribed' ||
+             p.type === 'buyer_subscription' || p.type === 'seller_subscription';
     if (activeTab === 'subscriptions')
       // Both seller premium AND buyer plan subscriptions
       return p.type === 'subscription' || p.status === 'subscribed' ||
@@ -347,6 +383,7 @@ export default function AdminPayments() {
               { id: 'escrow', label: 'Escrow & Buying Lots' },
               { id: 'matured', label: `Eligible for Release (7+ Days)${maturedEscrow.length > 0 ? ` (${maturedEscrow.length})` : ''}` },
               { id: 'subscriptions', label: 'Subscriptions' },
+              { id: 'recharged', label: 'Recharged' },
               { id: 'refunds', label: 'Refunds & Disputes' },
               { id: 'payouts', label: 'Seller Bank Payouts' },
             ].map(t => (

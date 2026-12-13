@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import authStorage from '../utils/authStorage';
-import { Search, LogOut, X } from 'lucide-react';
+import { Search, LogOut, X, Lock } from 'lucide-react';
 import { mainNav, helpNav } from '../constants/adminNav';
 
 export default function AdminSidebar({ dark, active, mobileOpen = false, onClose }) {
@@ -37,7 +37,7 @@ export default function AdminSidebar({ dark, active, mobileOpen = false, onClose
 
   const logoBg = dark ? 'bg-white text-black' : 'bg-indigo-600 text-white';
 
-  const NavItem = ({ icon: Icon, label, path }) => {
+  const NavItem = ({ icon: Icon, label, path, locked }) => {
     const isActive = active === path;
     return (
       <button
@@ -46,7 +46,13 @@ export default function AdminSidebar({ dark, active, mobileOpen = false, onClose
         className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all ${isActive ? navActive : navText}`}
       >
         <Icon size={17} className={isActive ? (dark ? 'text-white' : 'text-indigo-700') : (dark ? 'text-zinc-400' : 'text-slate-700')} />
-        {label}
+        <span className="flex-1 text-left truncate">{label}</span>
+        {locked && (
+          <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30">
+            <Lock size={9} />
+            Soon
+          </span>
+        )}
       </button>
     );
   };

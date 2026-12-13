@@ -6,7 +6,9 @@ export default function handler(req, res) {
   return res.status(200).json({
     ok: true,
     gateway: 'PhonePe Business',
+    apiVersion: cfg.apiVersion,
     configured: cfg.configured,
-    mode: cfg.baseUrl.includes('sandbox') ? 'sandbox' : 'production',
+    webhookAuthConfigured: Boolean(cfg.webhookUsername && cfg.webhookPassword),
+    mode: cfg.env,
   });
 }

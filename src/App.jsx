@@ -72,14 +72,12 @@ class RouteErrorBoundary extends Component {
 const AdminLayout           = lazyWithRetry(() => import('./components/AdminLayout'));
 const AdminDashboard        = lazyWithRetry(() => import('./components/AdminDashboard'));
 const ScanReportsPage       = lazyWithRetry(() => import('./components/ScanReportsPage'));
-const TradeMonitor          = lazyWithRetry(() => import('./components/TradeMonitor'));
-const Disputes              = lazyWithRetry(() => import('./components/Disputes'));
+const MarketplaceLockedView = lazyWithRetry(() => import('./components/MarketplaceLockedView'));
 const UserDirectory         = lazyWithRetry(() => import('./components/UserDirectory'));
 const AdminSettings         = lazyWithRetry(() => import('./components/AdminSettings'));
 const AdminPayments         = lazyWithRetry(() => import('./components/AdminPayments'));
-const AdminConversations    = lazyWithRetry(() => import('./components/AdminConversations'));
+const AdminRecharges        = lazyWithRetry(() => import('./components/AdminRecharges'));
 const AdminQualityOverride  = lazyWithRetry(() => import('./components/AdminQualityOverride'));
-const AdminReviews          = lazyWithRetry(() => import('./components/AdminReviews'));
 const AdminNotifications    = lazyWithRetry(() => import('./components/AdminNotifications'));
 const SupportDesk           = lazyWithRetry(() => import('./components/SupportDesk'));
 const PublicPrivacyPolicy   = lazyWithRetry(() => import('./components/PublicLegalPages').then(m => ({ default: m.PublicPrivacyPolicy })));
@@ -87,6 +85,7 @@ const PublicTermsOfService  = lazyWithRetry(() => import('./components/PublicLeg
 const PublicAccountDeletion = lazyWithRetry(() => import('./components/PublicLegalPages').then(m => ({ default: m.PublicAccountDeletion })));
 const PublicLandingPage     = lazyWithRetry(() => import('./components/PublicLandingPage').then(m => ({ default: m.PublicLandingPage })));
 const PublicRefundPolicy    = lazyWithRetry(() => import('./components/PublicLandingPage').then(m => ({ default: m.PublicRefundPolicy })));
+const PublicPaymentReturn   = lazyWithRetry(() => import('./components/PublicPaymentReturn'));
 
 function PageLoader() {
   return (
@@ -111,6 +110,7 @@ export default function App() {
             <Route path="/privacy" element={<PublicPrivacyPolicy />} />
             <Route path="/terms" element={<PublicTermsOfService />} />
             <Route path="/account-deletion" element={<PublicAccountDeletion />} />
+            <Route path="/payment-return" element={<PublicPaymentReturn />} />
 
             <Route path="/admin/login" element={<AdminLogin setAuthenticated={setAuth} />} />
             
@@ -119,13 +119,14 @@ export default function App() {
               <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
               <Route path="/admin/dashboard" element={<AdminDashboard />} />
               <Route path="/admin/reports"   element={<ScanReportsPage />} />
-              <Route path="/admin/trade"     element={<TradeMonitor />} />
-              <Route path="/admin/disputes"  element={<Disputes />} />
+              <Route path="/admin/trade"     element={<MarketplaceLockedView title="Trade Monitor — Coming Soon" description="Live B2B trade tracking and escrow management are locked while the Marketplace is closed." />} />
+              <Route path="/admin/disputes"  element={<MarketplaceLockedView title="Disputes — Coming Soon" description="Escrow dispute resolution is locked while B2B Marketplace trading is closed." />} />
               <Route path="/admin/quality"   element={<AdminQualityOverride />} />
               <Route path="/admin/directory" element={<UserDirectory />} />
               <Route path="/admin/payments"  element={<AdminPayments />} />
-              <Route path="/admin/conversations" element={<AdminConversations />} />
-              <Route path="/admin/reviews"    element={<AdminReviews />} />
+              <Route path="/admin/recharges" element={<AdminRecharges />} />
+              <Route path="/admin/conversations" element={<MarketplaceLockedView title="Trade Conversations — Coming Soon" description="Buyer–seller negotiation monitoring is locked until the B2B Marketplace opens." />} />
+              <Route path="/admin/reviews"    element={<MarketplaceLockedView title="Marketplace Reviews — Coming Soon" description="Buyer & seller trade reviews are locked while B2B Marketplace trading is closed." />} />
               <Route path="/admin/broadcast"  element={<AdminNotifications />} />
               <Route path="/admin/support"   element={<SupportDesk />} />
               <Route path="/admin/settings"  element={<AdminSettings />} />

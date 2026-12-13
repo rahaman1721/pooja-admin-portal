@@ -210,6 +210,9 @@ The backend provides high-performance JSON endpoints for admin management and in
 | `GET` | `/api/disputes` | Retrieve disputed trade cases with evidence |
 | `POST` | `/api/disputes/:id/resolve`| Issue formal dispute arbitration decision |
 | `GET` | `/api/users` | Directory of farmers, mills, and traders |
+| `POST` | `/api/phonepe/initiate` | Serverless PhonePe PG v2 OAuth checkout initiation |
+| `GET` | `/api/phonepe/status/:id` | Serverless order payment verification & state sync |
+| `POST` | `/api/phonepe/callback` | SHA-256 authenticated PhonePe payment webhook handler |
 
 ---
 
@@ -220,7 +223,7 @@ The backend provides high-performance JSON endpoints for admin management and in
 - **Data Visualization**: [Recharts](https://recharts.org/)
 - **Backend API**: [Node.js](https://nodejs.org/), [Express](https://expressjs.com/), [CORS](https://github.com/expressjs/cors)
 - **Cloud & Auth**: [AWS Amplify Gen 2](https://aws.amazon.com/amplify/), [Amazon Cognito](https://aws.amazon.com/cognito/), [Amazon S3](https://aws.amazon.com/s3/)
-- **Payments**: [Razorpay API](https://razorpay.com/)
+- **Payments**: [PhonePe Business PG v2 OAuth](https://developer.phonepe.com/) (`/api/phonepe/*`)
 
 ---
 

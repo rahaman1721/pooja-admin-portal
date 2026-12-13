@@ -60,6 +60,15 @@ export function PublicPrivacyPolicy() {
           </section>
 
           <section>
+            <h2 className="text-base font-bold text-slate-900 mb-2">3B. Scan Categories, Validity &amp; Recharge Terms</h2>
+            <p>
+              <strong>Demo:</strong> 25 free scans lifetime. <strong>Gold Plan:</strong> ₹499 for 4,000 scans valid 4 months (120 days).{' '}
+              <strong>Diamond Plan:</strong> ₹1,499 for 15,000 scans valid 8 months (240 days).{' '}
+              <strong>Scan Recharge Packs:</strong> ₹0.59 per 2 scans valid 4 days (PhonePe minimum checkout ₹1.18 for 4 scans). Unused plan or pack balances expire automatically after their validity period.
+            </p>
+          </section>
+
+          <section>
             <h2 className="text-base font-bold text-slate-900 mb-2">4. Data Retention & Account Deletion Rights</h2>
             <p>
               Under Section 12 of the DPDP Act 2023, you have the right to request access, correction, or complete erasure of your personal data. You may delete your account directly inside the Mobile App under <strong>Profile &gt; Security &gt; Delete My Account</strong>, or submit a request via our <Link to="/account-deletion" className="text-emerald-600 font-semibold underline">Account & Data Deletion Portal</Link>.

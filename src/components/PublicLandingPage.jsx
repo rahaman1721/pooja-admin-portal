@@ -9,42 +9,42 @@ import {
 
 const PLANS = [
   {
-    name: 'Gold Starter',
+    name: 'Demo Plan',
     price: '₹0',
-    period: 'Starter Access',
+    period: '25 Free Scans',
     highlight: false,
-    desc: 'Initial access for farmers & small traders exploring AI coconut grading.',
+    desc: 'Starter AI inspection allowance for Guest, Buyer & Seller accounts.',
     features: [
-      'First-month starter scan allowance',
-      'On-device photo, video & tap-audio AI grading',
-      'Digital quality report card & history',
-      'Standard B2B marketplace browsing',
+      '25 free lifetime Demo coconut scans',
+      'On-device photo, 360° video & tap-audio AI grading',
+      'Digital quality report card, PDF share & history',
+      'Top up ₹0.59 per 2 scans (4-day validity) after Demo quota',
+    ],
+  },
+  {
+    name: 'Gold Plan',
+    price: '₹499',
+    period: '/ 4 Months',
+    highlight: true,
+    desc: 'High-volume commercial tier for active farms, mandis & buyers.',
+    features: [
+      '4,000 AI coconut quality scans valid for 4 months',
+      'Unused balance expires cleanly after 4 months',
+      'Flexible ₹0.59 / 2-scan (4-day) recharge packs after quota',
+      'Verified B2B trade badges & escrow marketplace access',
     ],
   },
   {
     name: 'Diamond Plan',
-    price: '₹999',
-    period: '/ month',
-    highlight: true,
-    desc: 'Full commercial tier for active coconut farms, aggregators & wholesale buyers.',
-    features: [
-      'Unlimited AI coconut quality scans',
-      'Priority marketplace lot listings & buyer matching',
-      'Verified trade badges & PDF quality certificates',
-      'Direct negotiation desk & priority support',
-    ],
-  },
-  {
-    name: 'Enterprise Trader',
-    price: '₹2,999',
-    period: '/ month',
+    price: '₹1,499',
+    period: '/ 8 Months',
     highlight: false,
-    desc: 'Built for mandi operators, bulk aggregators & multi-staff trade teams.',
+    desc: 'Built for mandi operators, bulk aggregators & enterprise traders.',
     features: [
-      'Unlimited AI scans across 2 active devices',
-      'Bulk weighbridge manifest & invoice tracking',
-      'Dedicated dispute arbitration & settlement support',
-      'Export-ready trade & quality ledger summaries',
+      '15,000 AI coconut quality scans valid for 8 months',
+      'Supports 2 active simultaneous devices & team workflows',
+      'Unused balance expires cleanly after 8 months',
+      'Flexible ₹0.59 / 2-scan (4-day) recharge packs anytime after quota',
     ],
   },
 ];
@@ -186,8 +186,12 @@ export function PublicLandingPage({ initialSection = '' }) {
               />
               <div className="border-t border-white/10 pt-4 space-y-2 text-xs text-zinc-300">
                 <div className="flex justify-between">
-                  <span className="text-zinc-400">Subscriptions</span>
-                  <span className="font-bold text-white">₹0 – ₹2,999 / month</span>
+                  <span className="text-zinc-400">Scan Plans</span>
+                  <span className="font-bold text-white">Demo ₹0 · Gold ₹499 · Diamond ₹1,499</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-zinc-400">Scan Recharge Packs</span>
+                  <span className="font-bold text-white">₹0.59 / 2 scans (4d)</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-zinc-400">B2B Trade Facilitation Fee</span>
@@ -329,8 +333,9 @@ export function PublicLandingPage({ initialSection = '' }) {
                 within <strong>5–7 business days</strong>.
               </li>
               <li>
-                <strong>Subscriptions:</strong> Monthly Diamond (₹999) and Enterprise (₹2,999) plans may be cancelled
-                anytime prior to renewal; technical billing issues are reviewed within 7 days.
+                <strong>Scan Plans &amp; Recharges:</strong> Demo includes 25 free scans; Gold (₹499 / 4,000 scans for 4
+                months), Diamond (₹1,499 / 15,000 scans for 8 months), and ₹0.59 / 2-scan recharge packs (4-day validity)
+                are valid for their active window; technical billing issues are reviewed within 7 days.
               </li>
             </ul>
             <div className="pt-2 flex flex-wrap gap-3 text-xs font-bold">
@@ -388,11 +393,12 @@ export function PublicRefundPolicy() {
           </section>
 
           <section>
-            <h2 className="text-base font-bold text-slate-900 mb-2">3. Subscription Plans (₹999 / ₹2,999 per month)</h2>
+            <h2 className="text-base font-bold text-slate-900 mb-2">3. Scan Plans &amp; Recharges (Demo ₹0 · Gold ₹499 · Diamond ₹1,499 · Packs ₹0.59)</h2>
             <p>
-              Diamond (₹999/month) and Enterprise (₹2,999/month) subscriptions may be cancelled at any time to prevent
-              next-cycle billing. Activated monthly periods are generally non-refundable, except in cases of duplicate
-              charges or verified technical unavailability reported within 7 days of payment.
+              Demo provides 25 free scans. Gold (₹499 for 4,000 scans valid 4 months), Diamond (₹1,499 for 15,000 scans
+              valid 8 months), and pay-per-scan recharge packs (₹0.59 per 2 scans, valid 4 days; PhonePe minimum checkout
+              ₹1.18 for 4 scans) expire at the end of their stated validity period and are generally non-refundable once
+              activated, except in cases of duplicate charges or verified technical unavailability reported within 7 days.
             </p>
           </section>
 

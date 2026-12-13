@@ -11,18 +11,20 @@ import {
   BellRing,
   Star,
   Bot,
+  Zap,
 } from 'lucide-react';
 
 export const mainNav = [
   { label: 'Dashboard',        icon: LayoutDashboard, path: '/admin/dashboard'     },
   { label: 'Scan Reports',     icon: FolderOpen,      path: '/admin/reports'       },
-  { label: 'Trade Monitor',    icon: BarChart2,       path: '/admin/trade'         },
-  { label: 'Disputes',         icon: Scale,           path: '/admin/disputes'      },
+  { label: 'Trade Monitor',    icon: BarChart2,       path: '/admin/trade',         locked: true },
+  { label: 'Disputes',         icon: Scale,           path: '/admin/disputes',      locked: true },
   { label: 'Quality Override', icon: Bot,             path: '/admin/quality'       },
   { label: 'Users',            icon: Users,           path: '/admin/directory'     },
   { label: 'Payments',         icon: CreditCard,      path: '/admin/payments'      },
-  { label: 'Conversations',    icon: MessageSquare,   path: '/admin/conversations' },
-  { label: 'Reviews',          icon: Star,            path: '/admin/reviews'       },
+  { label: 'Recharged',        icon: Zap,             path: '/admin/recharges'     },
+  { label: 'Conversations',    icon: MessageSquare,   path: '/admin/conversations', locked: true },
+  { label: 'Reviews',          icon: Star,            path: '/admin/reviews',       locked: true },
 ];
 
 export const helpNav = [

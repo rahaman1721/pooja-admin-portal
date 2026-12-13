@@ -3,15 +3,23 @@ import { syncChatMessageToAWS } from './awsSync.js';
 
 const STORAGE_KEY = 'ps_chat_history';
 
-// List of known mock IDs that were seeded in older versions — purge them on first load
+// List of known mock IDs / seeded partner names from older versions — purge them on first load
 const KNOWN_MOCK_IDS = ['rajan-1', 'senthil-1', 'jacob-1', 'murthy-1', 'murthy', 'demo-1', 'mock-1'];
+const KNOWN_MOCK_NAME_RE = /\b(murthy agro|rajan|senthil|jacob|kaveri|kongu|meenakshi|lakshmi|sr traders|sample|demo|mock)\b/i;
 
 /**
- * Purge any conversations whose IDs match the old mock seeds.
- * Called once on app init via getConversations().
+ * Purge any conversations whose IDs or partner/buyer names match the old mock seeds.
+ * Called automatically via getConversations().
  */
 function purgeMockConversations(convos) {
-    const clean = convos.filter(c => !KNOWN_MOCK_IDS.includes(c.id));
+    if (!Array.isArray(convos)) return [];
+    const clean = convos.filter(c => {
+        if (!c || typeof c !== 'object') return false;
+        if (KNOWN_MOCK_IDS.includes(String(c.id || '').toLowerCase())) return false;
+        const label = `${c.partnerName || ''} ${c.buyerName || ''} ${c.sellerName || ''}`;
+        if (KNOWN_MOCK_NAME_RE.test(label)) return false;
+        return true;
+    });
     if (clean.length !== convos.length) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
     }

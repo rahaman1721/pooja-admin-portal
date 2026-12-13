@@ -21,6 +21,18 @@ export const getAwsClient = () => {
     return generateClient({ authMode: 'identityPool' });
   }
 };
+const VALID_NOTIFICATION_TYPES = new Set(['trade', 'payment', 'inspection', 'system', 'alert']);
+function normalizeNotificationType(rawType) {
+  const lower = String(rawType || '').trim().toLowerCase();
+  if (VALID_NOTIFICATION_TYPES.has(lower)) return lower;
+  if (lower.includes('payment') || lower.includes('payout') || lower.includes('scan_credit') || lower.includes('recharge') || lower.includes('subscription')) {
+    return 'payment';
+  }
+  if (lower.includes('dispute') || lower.includes('refund')) return 'alert';
+  if (lower.includes('inspect') || lower.includes('scan')) return 'inspection';
+  if (lower.includes('trade') || lower.includes('order') || lower.includes('offer')) return 'trade';
+  return 'system';
+}
 // Keep awsClient for backward compat
 export const awsClient = generateClient();
 
@@ -463,7 +475,7 @@ export const awsService = {
         userId:         notification.userId         || 'system',
         title:          notification.title          || 'System Event',
         message:        notification.message        || '',
-        type:           notification.type           || 'system',
+        type:           normalizeNotificationType(notification.type),
         isRead:         notification.isRead         ?? false,
         relatedTradeId: notification.relatedTradeId || null,
         createdAt:      notification.createdAt      || new Date().toISOString(),
@@ -552,7 +564,7 @@ export const awsService = {
         userId: 'admin',
         title: 'User Account Permanently Deleted',
         message: `UserProfile ${userId} and all associated records permanently removed by admin.`,
-        type: 'admin_action',
+        type: 'system',
         isRead: true,
         createdAt: new Date().toISOString(),
       }).catch(() => {});
@@ -568,14 +580,14 @@ export const awsService = {
   async resolveDispute(tradeId, resolution, adminNote) {
     try {
       // resolution: 'refund_buyer' | 'release_seller'
-      const newStatus = resolution === 'refund_buyer' ? 'refunded' : 'completed';
+      const newStatus = resolution === 'refund_buyer' ? 'cancelled' : 'completed';
       await getAwsClient().models.Trade.update({ id: tradeId, status: newStatus, adminNote: adminNote || '' });
       await this.createNotification({
         notificationId: `DISPUTE-${Date.now()}`,
         userId: 'system',
         title: `Dispute Resolved — ${resolution === 'refund_buyer' ? 'Buyer Refunded' : 'Seller Paid'}`,
         message: `Trade #${tradeId} dispute resolved by admin. ${adminNote || ''}`,
-        type: 'dispute_resolved',
+        type: 'alert',
         isRead: false,
         relatedTradeId: tradeId,
         createdAt: new Date().toISOString(),

@@ -2,7 +2,7 @@
   "name": "pooja-admin-portal",
   "private": true,
   "version": "1.0.0",
-  "description": "Pooja Coconut Scan AI – Enterprise Full-Stack Admin Portal with AI Grading, Trade Monitor, Dispute Resolution & Razorpay Escrow",
+  "description": "Pooja Coconut Scan AI – Enterprise Full-Stack Admin Portal with AI Grading, Trade Monitor, Dispute Resolution & PhonePe Business PG v2 & AWS Escrow",
   "type": "module",
   "scripts": {
     "dev": "vite",

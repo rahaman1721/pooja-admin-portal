@@ -145,6 +145,7 @@ export default function ScanReportsTable() {
           phone: notes.phone || '—',
           batchName: notes.batchName || 'Standard Quality Scan',
           score,
+          noCoconut: notes.error === 'NO_COCONUT_DETECTED' || ins.aiGradeLabel === 'No Coconut Detected' || (score === 0 && Number(ins.defectPercentage) === 0),
           grade: notes.grade || (score >= 80 ? 'A' : score >= 60 ? 'B' : score >= 40 ? 'C' : 'REJECT'),
           gradeLabel: ins.aiGradeLabel || '',
           isGuest: notes.guestMode || String(notes.userId || ins.buyerId || '').startsWith('GST-'),
@@ -394,7 +395,7 @@ export default function ScanReportsTable() {
                   </div>
                   <div className="rounded-xl py-3 px-3 bg-[#FEF2F2] dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/25">
                     <p className="text-[10px] font-black text-rose-600 dark:text-rose-400 uppercase tracking-widest">Bad</p>
-                    <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5">{100 - previewData.score}%</p>
+                    <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5">{previewData.noCoconut ? 0 : Math.max(0, 100 - previewData.score)}%</p>
                   </div>
                 </div>
               </div>

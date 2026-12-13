@@ -1,6 +1,7 @@
 import {
   handlePreflight,
   getPhonePeConfig,
+  getPhonePeAccessToken,
   signPayload,
   sendNotConfigured,
 } from '../_phonepeHelper.js';
@@ -16,19 +17,60 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
-    const originalTransactionId = String(body.originalTransactionId || body.merchantTransactionId || '').trim();
+    const originalTransactionId = String(
+      body.originalMerchantOrderId || body.originalTransactionId || body.merchantTransactionId || body.paymentId || ''
+    ).trim();
     const amountPaise = Math.round(Number(body.amountPaise || 0));
 
     if (!originalTransactionId || !Number.isFinite(amountPaise) || amountPaise < 100) {
-      return res.status(400).json({ ok: false, error: 'Invalid original transaction ID or refund amount.' });
+      return res.status(400).json({ ok: false, error: 'Invalid original transaction ID or refund amount (minimum ₹1).' });
     }
 
-    const merchantTransactionId = `REF-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const merchantRefundId = `REF-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+    // ── PhonePe Standard Checkout v2 Refund ──────────────────────────
+    if (cfg.apiVersion === 'v2') {
+      const token = await getPhonePeAccessToken(cfg);
+      const v2Payload = {
+        merchantRefundId,
+        originalMerchantOrderId: originalTransactionId,
+        amount: amountPaise,
+      };
+
+      const ppRes = await fetch(`${cfg.pgV2BaseUrl}/payments/v2/refund`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `O-Bearer ${token}`,
+        },
+        body: JSON.stringify(v2Payload),
+      });
+
+      const data = await ppRes.json().catch(() => ({}));
+      if (!ppRes.ok || !data?.refundId) {
+        return res.status(ppRes.status >= 400 ? ppRes.status : 502).json({
+          ok: false,
+          error: data?.message || 'PhonePe v2 refund request failed.',
+          code: data?.code || 'PHONEPE_V2_REFUND_ERROR',
+        });
+      }
+
+      return res.status(200).json({
+        ok: true,
+        apiVersion: 'v2',
+        refundId: data.refundId || merchantRefundId,
+        merchantRefundId,
+        status: data.state || 'PENDING',
+        amountPaise: data.amount ?? amountPaise,
+      });
+    }
+
+    // ── Legacy PG v1 fallback ────────────────────────────────────────
     const payload = {
       merchantId: cfg.merchantId,
       merchantUserId: String(body.merchantUserId || 'usr_buyer'),
       originalTransactionId,
-      merchantTransactionId,
+      merchantTransactionId: merchantRefundId,
       amount: amountPaise,
       callbackUrl: 'https://pooja.globaltubingscomponents.com/api/phonepe/callback',
     };
@@ -55,7 +97,8 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       ok: true,
-      refundId: data?.data?.merchantTransactionId || merchantTransactionId,
+      apiVersion: 'v1',
+      refundId: data?.data?.merchantTransactionId || merchantRefundId,
       status: data?.data?.state || 'PENDING',
     });
   } catch (err) {

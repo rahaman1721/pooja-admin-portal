@@ -1,6 +1,7 @@
 import {
   handlePreflight,
   getPhonePeConfig,
+  getPhonePeAccessToken,
   signPath,
   sendNotConfigured,
 } from '../../_phonepeHelper.js';
@@ -20,6 +21,38 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false, error: 'Missing merchantTransactionId.' });
     }
 
+    // ── PhonePe Standard Checkout v2 Status ──────────────────────────
+    if (cfg.apiVersion === 'v2') {
+      const token = await getPhonePeAccessToken(cfg);
+      const endpoint = `/checkout/v2/order/${encodeURIComponent(txnId)}/status`;
+      const ppRes = await fetch(`${cfg.pgV2BaseUrl}${endpoint}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `O-Bearer ${token}`,
+        },
+      });
+
+      const data = await ppRes.json().catch(() => ({}));
+      const rawState = String(data?.state || '').toUpperCase() || 'PENDING';
+      const firstPayment = Array.isArray(data?.paymentDetails) ? data.paymentDetails[0] : null;
+      const isCompleted = rawState === 'COMPLETED';
+      const isFailed = rawState === 'FAILED' || rawState === 'EXPIRED';
+
+      return res.status(ppRes.ok ? 200 : 502).json({
+        ok: Boolean(ppRes.ok && isCompleted),
+        apiVersion: 'v2',
+        state: isCompleted ? 'COMPLETED' : isFailed ? 'FAILED' : 'PENDING',
+        code: isCompleted ? 'PAYMENT_SUCCESS' : isFailed ? 'PAYMENT_ERROR' : 'PAYMENT_PENDING',
+        orderId: data?.orderId || null,
+        transactionId: firstPayment?.transactionId || data?.orderId || txnId,
+        paymentMode: firstPayment?.paymentMode || null,
+        amountPaise: data?.amount ?? firstPayment?.amount ?? null,
+        message: data?.message || null,
+      });
+    }
+
+    // ── Legacy PG v1 fallback ────────────────────────────────────────
     const endpoint = `/pg/v1/status/${encodeURIComponent(cfg.merchantId)}/${encodeURIComponent(txnId)}`;
     const xVerify = signPath(endpoint, cfg.saltKey, cfg.saltIndex);
 
@@ -37,6 +70,7 @@ export default async function handler(req, res) {
 
     return res.status(ppRes.ok ? 200 : 502).json({
       ok: Boolean(data?.success),
+      apiVersion: 'v1',
       state,
       code: data?.code || null,
       transactionId: data?.data?.transactionId || txnId,

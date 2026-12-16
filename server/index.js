@@ -6,7 +6,17 @@ const { mockScans, mockTrades, mockDisputes, mockUsers } = require('./data/mockD
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,https://pooja.globaltubingscomponents.com,https://pooja-admin-ten.vercel.app')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error('Origin not allowed by CORS'));
+  },
+}));
 app.use(express.json());
 
 // 1. HEALTH CHECK

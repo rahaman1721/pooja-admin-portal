@@ -10,7 +10,7 @@ export default function UserInsightCard() {
   const navigate    = useNavigate();
   const dark        = useTheme();
 
-  const maxUsers    = 500;
+  const maxUsers    = 100000;
   const totalSegs   = 36;
 
   useEffect(() => {
@@ -30,8 +30,16 @@ export default function UserInsightCard() {
   }, []);
 
   const countDisplay = activeUsers > 0 ? activeUsers : 0;
-  const pct = Math.min(100, Math.round((countDisplay / maxUsers) * 100));
-  const filledSegs = Math.max(1, Math.round((countDisplay / maxUsers) * totalSegs));
+  const rawPct = (countDisplay / maxUsers) * 100;
+  const pct = Math.min(100, rawPct);
+  const pctLabel = countDisplay === 0
+    ? '0%'
+    : rawPct < 0.01
+      ? '<0.01%'
+      : rawPct < 1
+        ? `${Number(rawPct.toFixed(2))}%`
+        : `${Math.min(100, Math.round(rawPct))}%`;
+  const filledSegs = countDisplay === 0 ? 0 : Math.max(1, Math.round((countDisplay / maxUsers) * totalSegs));
 
   return (
     <div className="relative rounded-3xl p-5 backdrop-blur-xl bg-white/80 dark:bg-[#16171a]/80 border border-slate-200/80 dark:border-white/10 shadow-[0_8px_32px_0_rgba(31,38,135,0.06)] flex-1 flex flex-col justify-between overflow-hidden">
@@ -55,7 +63,7 @@ export default function UserInsightCard() {
           <p className="text-slate-800 dark:text-zinc-300 font-extrabold text-sm">Active Users</p>
         </div>
         <p className="text-slate-600 dark:text-zinc-400 text-xs mt-2 font-bold">
-          Platform capacity at {pct}% — {pct > 80 ? 'High activity' : 'Healthy'}.
+          Platform capacity at {pctLabel} (of 100,000) — {pct > 80 ? 'High activity' : 'Healthy'}.
         </p>
       </div>
 

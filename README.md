@@ -11,8 +11,8 @@
 [![Compliance](https://img.shields.io/badge/Compliance-DPDP%20Act%202023%20%7C%20OWASP%20ASVS-blue.svg?style=for-the-badge&logo=shield)](https://owasp.org/)
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg?style=for-the-badge)](#license)
 
-> **Next-Generation Autonomous Agritech & B2B Commodity Marketplace (Dec 2026 Release)**  
-> Pooja Coconut Scan AI Admin Portal provides an enterprise-grade command center for managing AI-driven coconut defect grading, signed S3 Photo/Video/Audio inspection playback, live B2B copra trade settlements, multi-tier dispute resolutions, PhonePe Business escrow gateways, and crash-safe route recovery.
+> **Production Agritech & PhonePe PG v2 Operations Console (17 Dec 2026 Release)**  
+> Pooja Coconut Scan AI Admin Portal provides an enterprise-grade command center for managing AI-driven coconut defect grading, searchable `SCN-...` & modality failure (`Photo` / `Video` / `Sound Fail`) inspection filters, visual jsPDF audit reports with 7-day validity disclaimers, signed S3 Photo/Video/Audio playback, **100,000-user capacity telemetry**, PhonePe Business PG v2 `/admin/recharges` tracking, and crash-safe route recovery.
 
 ---
 
@@ -94,25 +94,24 @@ flowchart TD
         DataSync["AWS Amplify Gen2 Client + REST Client"]
     end
 
-    subgraph APILayer["Backend API Gateway (Express REST API)"]
-        HealthAPI["/api/health"]
+    subgraph APILayer["Backend API Gateway (Express & Vercel Serverless)"]
+        HealthAPI["/api/health & /api/phonepe/health"]
         AuthAPI["/api/auth"]
-        ScansAPI["/api/scans"]
-        TradeAPI["/api/trade"]
-        DisputesAPI["/api/disputes"]
+        ScansAPI["/api/scans (SCN-... & Modality Filters)"]
+        RechargesAPI["/api/phonepe/initiate, status, refund, payout, callback"]
         StatsAPI["/api/dashboard/stats"]
     end
 
     subgraph AWSCloud["AWS Enterprise Cloud Infrastructure"]
         Cognito["Amazon Cognito User Pools (RBAC)"]
         AppSync["AWS AppSync (GraphQL Engine)"]
-        DynamoDB["Amazon DynamoDB (Trades, Lots, Profiles)"]
-        S3["Amazon S3 (Encrypted Evidence & Images)"]
+        DynamoDB["Amazon DynamoDB (Users, Inspections, Notifications)"]
+        S3["Amazon S3 (Signed 30-Day Photo/Video/Audio Media)"]
     end
 
-    subgraph Payments["Fintech & Escrow Services"]
-        Razorpay["Razorpay Route / Virtual Accounts"]
-        UPI["Instant UPI Payouts"]
+    subgraph Payments["Fintech & Payment Services"]
+        PhonePe["PhonePe Business PG v2 (O-Bearer OAuth)"]
+        UPI["UPI Checkout, Refunds & Recharged Ledger"]
     end
 
     UI --> AuthContext
@@ -120,26 +119,22 @@ flowchart TD
     DataSync -->|REST API| APILayer
     DataSync -->|GraphQL / S3| AWSCloud
     APILayer --> DynamoDB
-    TradeAPI --> Payments
+    RechargesAPI --> Payments
 ```
 
 ---
 
 ## ⚡ Key Capabilities
 
-### 🔍 AI Coconut Quality Inspection
-- **Convolutional Vision Models**: Deep inference classifying whole nuts and copra into Grade A, Grade B, and Grade C.
-- **Biochemical Estimation**: Correlates shell visual characteristics with moisture percentage (target: $\le 6.0\%$) and oil yield index.
-- **Defect Breakdown**: Pinpoints fungal infestation, immature nut ratio, broken shell percentages, and insect boring damage.
+### 🔍 AI Coconut Quality Inspection & Visual PDF Reports
+- **Multimodal Vision & Audio Grading**: Reviews Photo, 6s 360° Video, and 10s Acoustic Tap Resonance telemetry with non-coconut zeroing (`NO_COCONUT_DETECTED` = `0%`) and signed S3 media playback.
+- **Modality Failure & Report Filtering**: Searchable `SCN-...` report IDs and modality filters (`Photo Fail`, `Video Fail`, `Sound Fail`) in `ScanReportsTable.jsx`.
+- **Visual jsPDF Export & 7-Day Validity**: Generates branded audit PDFs (`PDFGenerator.js` + `jspdf-autotable`) featuring a calibrated `80% / MED` speedometer gauge, embedded capture thumbnail, failed-modality summary, and a **7-day validity disclaimer** advising re-scan after 7 days.
 
-### 💼 B2B Trading & Safe Escrow
-- **Digital Contract Creation**: Automatically binds buyers (oil mills, bio-refineries) and sellers (farmers, cooperatives) to verified quality terms.
-- **Escrow Fund Protection**: Buyers deposit 100% of order value into escrow before dispatch; funds are held until delivery and quality verification.
-- **Smart Payouts**: Automated settlement to farmers within 24 hours of lot acceptance.
-
-### ⚖️ Evidence-Based Dispute Resolution
-- **Chain of Custody**: Side-by-side photographic evidence comparison between dispatch scans and delivery gate inspection.
-- **Arbitration Desk**: Admin can apply automated penalty deductions or authorize full lot returns based on moisture variance.
+### 💼 User Directory, 100K Capacity Health & Recharges Hub
+- **6-Role Directory & Scale Telemetry**: Live KPI segmentation for `Total Users`, `Buyers`, `Sellers`, `Both`, `Guests`, and `Blocked` accounts, paired with **100,000-user platform capacity tracking** (`UserInsightCard.jsx`) and embedded location maps.
+- **PhonePe Business PG v2 Recharges**: Tracks Gold (`₹499`), Diamond (`₹1,499`), and cumulative `₹0.59` scan pack settlements under `/admin/recharges` alongside `jsPDF` invoice receipts.
+- **Marketplace Status**: B2B trading screens (**Trade Monitor**, **Disputes**, **Conversations**, **Reviews**, and dashboard **Audit Trail**) are intentionally locked under **`Coming Soon`** until post-launch marketplace unlock.
 
 ### 🛡️ Compliance & Enterprise Security
 - **India DPDP Act 2023 Compliant**: Built-in consent tracking, purpose specification, and right-to-erasure workflows.
@@ -209,12 +204,12 @@ The backend provides high-performance JSON endpoints for admin management and in
 | `POST` | `/api/trade/:id/escrow` | Update escrow fund status (`RELEASED`, `HELD`, `REFUNDED`) |
 | `GET` | `/api/disputes` | Retrieve disputed trade cases with evidence |
 | `POST` | `/api/disputes/:id/resolve`| Issue formal dispute arbitration decision |
-| `GET` | `/api/users` | Directory of farmers, mills, and traders |
+| `GET` | `/api/users` | Directory of buyers, sellers, both, and guests |
+| `GET` | `/api/phonepe/health` | Serverless PhonePe PG v2 health & config check |
 | `POST` | `/api/phonepe/initiate` | Serverless PhonePe PG v2 OAuth checkout initiation |
 | `GET` | `/api/phonepe/status/:id` | Serverless order payment verification & state sync |
-| `POST` | `/api/phonepe/callback` | SHA-256 authenticated PhonePe payment webhook handler |
-| `POST` | `/api/phonepe/initiate` | Serverless PhonePe PG v2 OAuth checkout initiation |
-| `GET` | `/api/phonepe/status/:id` | Serverless order payment verification & state sync |
+| `POST` | `/api/phonepe/refund` | Serverless PhonePe PG v2 refund orchestration |
+| `POST` | `/api/phonepe/payout` | Authorized payout settlement endpoint |
 | `POST` | `/api/phonepe/callback` | SHA-256 authenticated PhonePe payment webhook handler |
 
 ---
@@ -223,9 +218,10 @@ The backend provides high-performance JSON endpoints for admin management and in
 
 - **Frontend Core**: [React 19](https://react.dev/), [Vite](https://vitejs.dev/), [React Router v7](https://reactrouter.com/)
 - **UI & Styling**: [Tailwind CSS](https://tailwindcss.com/), [Lucide React Icons](https://lucide.dev/)
+- **PDF & Reporting**: [jsPDF](https://github.com/parallax/jsPDF), [jspdf-autotable](https://github.com/simonbengtsson/jsPDF-AutoTable)
 - **Data Visualization**: [Recharts](https://recharts.org/)
-- **Backend API**: [Node.js](https://nodejs.org/), [Express](https://expressjs.com/), [CORS](https://github.com/expressjs/cors)
-- **Cloud & Auth**: [AWS Amplify Gen 2](https://aws.amazon.com/amplify/), [Amazon Cognito](https://aws.amazon.com/cognito/), [Amazon S3](https://aws.amazon.com/s3/)
+- **Backend API**: [Node.js](https://nodejs.org/), [Express](https://expressjs.com/), [Vercel Serverless Functions](https://vercel.com/docs/functions)
+- **Cloud & Auth**: [AWS Amplify Gen 2](https://aws.amazon.com/amplify/), [Amazon Cognito](https://aws.amazon.com/cognito/), [Amazon DynamoDB](https://aws.amazon.com/dynamodb/), [Amazon S3](https://aws.amazon.com/s3/)
 - **Payments**: [PhonePe Business PG v2 OAuth](https://developer.phonepe.com/) (`/api/phonepe/*`)
 
 ---

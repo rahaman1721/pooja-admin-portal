@@ -4,7 +4,14 @@ import { useToast } from '../context/toastContextValue';
 import { generateScanPDF } from '../utils/PDFGenerator';
 import { awsService } from '../services/awsService';
 
-function ScoreBadge({ score }) {
+function ScoreBadge({ score, noCoconut = false }) {
+  if (noCoconut) {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-black border text-rose-700 bg-rose-50 border-rose-200 dark:text-rose-300 dark:bg-rose-500/15 dark:border-rose-500/30 whitespace-nowrap">
+        0% · No Coconut
+      </span>
+    );
+  }
   const cls = score >= 80
     ? 'text-orange-700 bg-orange-50 border-orange-200 dark:text-orange-300 dark:bg-orange-500/15 dark:border-orange-500/30'
     : score >= 60
@@ -13,7 +20,10 @@ function ScoreBadge({ score }) {
   return <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-black border ${cls}`}>{score}%</span>;
 }
 
-function getGradeMeta(score, explicitGrade) {
+function getGradeMeta(score, explicitGrade, noCoconut = false) {
+  if (noCoconut) {
+    return { code: 'NO COCONUT', title: 'No Coconut Detected — AI Score 0%', tone: 'red', accent: '#EF4444' };
+  }
   const g = explicitGrade || (score >= 80 ? 'A' : score >= 60 ? 'B' : score >= 40 ? 'C' : 'REJECT');
   if (g === 'A' || score >= 80) {
     return { code: 'GRADE A', title: 'Certified Export Grade Coconut', tone: 'orange', accent: '#FF7138' };
@@ -116,10 +126,11 @@ function ReportSpeedometer({ score }) {
 
 export default function ScanReportsTable() {
   const [query, setQuery]               = useState('');
+  const [modalityFilter, setModalityFilter] = useState('all');
   const [reportsData, setReportsData]   = useState([]);
   const [previewData, setPreviewData]   = useState(null);
   const [lightboxUrl, setLightboxUrl]   = useState(null);
-  const [mediaUrls, setMediaUrls]       = useState({ photos: [], video: null, audio: null, loading: false });
+  const [mediaUrls, setMediaUrls]       = useState({ photos: [], video: null, audio: null, loading: false, videoError: false });
   const [loading, setLoading]           = useState(true);
 
   const { addToast } = useToast();
@@ -190,17 +201,30 @@ export default function ScanReportsTable() {
     return () => { active = false; };
   }, []);
 
-  const filtered = reportsData.filter(r =>
-    (r.userName || '').toLowerCase().includes(query.toLowerCase()) ||
-    (r.batchName || '').toLowerCase().includes(query.toLowerCase()) ||
-    (r.location || '').toLowerCase().includes(query.toLowerCase()) ||
-    (r.id || '').toLowerCase().includes(query.toLowerCase())
-  );
+  const filtered = reportsData.filter(r => {
+    const q = query.trim().toLowerCase();
+    const matchesQuery = !q
+      || (r.userName || '').toLowerCase().includes(q)
+      || (r.batchName || '').toLowerCase().includes(q)
+      || (r.location || '').toLowerCase().includes(q)
+      || (r.id || '').toLowerCase().includes(q);
+    const matchesModality =
+      modalityFilter === 'all' ? true
+      : modalityFilter === 'sound_fail' ? (r.audioScore != null && Number(r.audioScore) < 60)
+      : modalityFilter === 'video_fail' ? (r.videoScore != null && Number(r.videoScore) < 60)
+      : modalityFilter === 'photo_fail' ? (r.pictureScore != null && Number(r.pictureScore) < 60)
+      : (r.score < 60 || r.noCoconut);
+    return matchesQuery && matchesModality;
+  });
 
   const handleDownload = async (r) => {
-    addToast('success', `Preparing printable report for ${r.id}...`);
+    addToast('success', `Preparing complete PDF report for ${r.id}...`);
     try {
-      await generateScanPDF(r);
+      const firstPhotoKey = r.scans?.[0] || null;
+      const resolvedPhoto = firstPhotoKey
+        ? await awsService.getFileUrl(firstPhotoKey).catch(() => null)
+        : null;
+      await generateScanPDF({ ...r, photoUrl: resolvedPhoto || r.imageUrl || null });
     } catch (_e) {
       addToast('error', 'Failed to generate PDF document.');
     }
@@ -208,7 +232,7 @@ export default function ScanReportsTable() {
 
   const handlePreview = async (r) => {
     setPreviewData(r);
-    setMediaUrls({ photos: [], video: null, audio: null, loading: true });
+    setMediaUrls({ photos: [], video: null, audio: null, loading: true, videoError: false });
     try {
       const [resolvedPhotos, resolvedVideo, resolvedAudio] = await Promise.all([
         Promise.all((r.scans || []).map((p) => awsService.getFileUrl(p))),
@@ -220,9 +244,10 @@ export default function ScanReportsTable() {
         video: resolvedVideo || null,
         audio: resolvedAudio || null,
         loading: false,
+        videoError: false,
       });
     } catch {
-      setMediaUrls({ photos: [], video: null, audio: null, loading: false });
+      setMediaUrls({ photos: [], video: null, audio: null, loading: false, videoError: false });
     }
   };
 
@@ -239,7 +264,7 @@ export default function ScanReportsTable() {
     return { text: `${val}% · FAIL`, cls: 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' };
   };
 
-  const gradeMeta = previewData ? getGradeMeta(previewData.score, previewData.grade) : null;
+  const gradeMeta = previewData ? getGradeMeta(previewData.score, previewData.grade, previewData.noCoconut) : null;
   const picBadge = previewData ? modalityBadge(previewData.pictureScore) : null;
   const vidBadge = previewData ? modalityBadge(previewData.videoScore) : null;
   const audBadge = previewData ? modalityBadge(previewData.audioScore) : null;
@@ -269,11 +294,34 @@ export default function ScanReportsTable() {
               <input
                 value={query}
                 onChange={e => setQuery(e.target.value)}
-                placeholder="Search user, location, ID..."
+                placeholder="Search Report ID (SCN-...), user, location..."
                 className="bg-transparent text-slate-900 dark:text-white text-sm placeholder-slate-400 dark:placeholder-zinc-600 outline-none w-full font-bold"
               />
             </div>
           </div>
+        </div>
+
+        <div className="px-4 md:px-8 py-3 border-b border-slate-100 dark:border-white/5 flex flex-wrap items-center gap-2 bg-white/60 dark:bg-[#16171a]">
+          {[
+            { id: 'all', label: 'All Scans' },
+            { id: 'sound_fail', label: 'Sound Fail' },
+            { id: 'video_fail', label: 'Video Fail' },
+            { id: 'photo_fail', label: 'Photo Fail' },
+            { id: 'rejected', label: 'Rejected / No Coconut' },
+          ].map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setModalityFilter(f.id)}
+              className={`px-3 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider transition-all border ${
+                modalityFilter === f.id
+                  ? 'bg-[#FF7138] text-white border-[#FF7138] shadow-sm'
+                  : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:hover:bg-white/10'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
         </div>
 
         <div className="overflow-x-auto">
@@ -306,7 +354,7 @@ export default function ScanReportsTable() {
                   <td className="px-4 md:px-8 py-4">
                     <p className="text-slate-900 dark:text-zinc-300 font-extrabold text-xs md:text-sm tracking-tight leading-tight">{r.batchName}</p>
                   </td>
-                  <td className="px-4 md:px-8 py-4"><ScoreBadge score={r.score} /></td>
+                  <td className="px-4 md:px-8 py-4"><ScoreBadge score={r.score} noCoconut={r.noCoconut} /></td>
                   <td className="px-4 md:px-8 py-4 text-right">
                     <div className="flex items-center justify-end gap-2">
                       <button
@@ -378,12 +426,25 @@ export default function ScanReportsTable() {
             {/* Scrollable Body */}
             <div className="overflow-y-auto flex-1 p-4 sm:p-5 space-y-4">
 
+              {previewData.noCoconut && (
+                <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 border-2 border-rose-300 dark:border-rose-500/40 px-4 py-3 text-left">
+                  <p className="text-xs font-black text-rose-800 dark:text-rose-300 uppercase tracking-wide">
+                    Final Verdict: Rejected – No Coconut Detected
+                  </p>
+                  <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300/90 mt-1">
+                    No coconut detected in the submitted image/video (blank surface, camera covered, or non-coconut object). Good: 0% · Bad: 0%.
+                  </p>
+                </div>
+              )}
+
               {/* Score Gauge Card */}
               <div className="bg-white dark:bg-[#1a1b1f] rounded-2xl border border-[#eeebe0] dark:border-white/10 p-5 text-center shadow-sm">
-                <p className="text-[10px] font-extrabold text-slate-400 dark:text-zinc-500 uppercase tracking-[0.2em] mb-1">Quality Score</p>
+                <p className="text-[10px] font-extrabold text-slate-400 dark:text-zinc-500 uppercase tracking-[0.2em] mb-1">
+                  {previewData.noCoconut ? 'No Coconut Detected' : 'Quality Score'}
+                </p>
                 <p className="text-5xl sm:text-6xl font-black text-slate-900 dark:text-white tracking-tighter leading-none">{previewData.score}%</p>
                 <p className="text-xs font-bold mt-2" style={{ color: gradeMeta.accent }}>
-                  ● Recent Scan · {previewData.date}
+                  ● {previewData.noCoconut ? 'No Coconut Detected' : 'Recent Scan'} · {previewData.date}
                 </p>
 
                 <ReportSpeedometer score={previewData.score} />
@@ -487,21 +548,30 @@ export default function ScanReportsTable() {
                   <p className="px-4 py-5 text-xs text-slate-400 dark:text-zinc-500 text-center font-semibold">Loading attached video...</p>
                 ) : mediaUrls.video ? (
                   <div className="p-4 space-y-2">
-                    <video
-                      src={mediaUrls.video}
-                      controls
-                      playsInline
-                      preload="auto"
-                      onLoadedMetadata={(e) => {
-                        const el = e.currentTarget;
-                        if (el.duration === Infinity) {
-                          el.currentTime = 1e6;
-                          const restore = () => { el.currentTime = 0; el.removeEventListener('timeupdate', restore); };
-                          el.addEventListener('timeupdate', restore);
-                        }
-                      }}
-                      className="w-full max-h-64 rounded-xl bg-black border border-slate-200 dark:border-white/10"
-                    />
+                    {mediaUrls.videoError ? (
+                      <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 p-4 text-center">
+                        <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                          Browser could not decode inline video codec. Use the download link below to view locally.
+                        </p>
+                      </div>
+                    ) : (
+                      <video
+                        src={mediaUrls.video}
+                        controls
+                        playsInline
+                        preload="auto"
+                        onError={() => setMediaUrls((prev) => ({ ...prev, videoError: true }))}
+                        onLoadedMetadata={(e) => {
+                          const el = e.currentTarget;
+                          if (el.duration === Infinity) {
+                            el.currentTime = 1e6;
+                            const restore = () => { el.currentTime = 0; el.removeEventListener('timeupdate', restore); };
+                            el.addEventListener('timeupdate', restore);
+                          }
+                        }}
+                        className="w-full max-h-64 rounded-xl bg-black border border-slate-200 dark:border-white/10"
+                      />
+                    )}
                     <div className="flex justify-end">
                       <a href={mediaUrls.video} target="_blank" rel="noopener noreferrer" className="text-[11px] font-bold text-[#FF7138] hover:underline flex items-center gap-1">
                         <ExternalLink size={11} /> Open / Download Video

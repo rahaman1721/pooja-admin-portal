@@ -42,13 +42,39 @@ async function ensureAmplifyConfigured() {
 async function awsSignIn(username, password) {
   try {
     await ensureAmplifyConfigured();
-    const { signIn, signOut } = await import('aws-amplify/auth');
+    const { signIn, signOut, fetchAuthSession } = await import('aws-amplify/auth');
     try {
-      return { ok: true, result: await signIn({ username, password }) };
+      const result = await signIn({ username, password });
+      const session = await fetchAuthSession();
+      const payload = session?.tokens?.idToken?.payload || session?.tokens?.accessToken?.payload || {};
+      const groups = Array.isArray(payload['cognito:groups'])
+        ? payload['cognito:groups'].map((g) => String(g).toLowerCase())
+        : [];
+      if (!groups.includes('admin')) {
+        await signOut({ global: false }).catch(() => {});
+        return {
+          ok: false,
+          error: 'Access denied: this account does not belong to the Admin group.',
+        };
+      }
+      return { ok: true, result };
     } catch (err) {
       if (err?.name === 'UserAlreadyAuthenticatedException' || /already a signed in user/i.test(err?.message || '')) {
         await signOut({ global: false }).catch(() => {});
-        return { ok: true, result: await signIn({ username, password }) };
+        const result = await signIn({ username, password });
+        const session = await fetchAuthSession();
+        const payload = session?.tokens?.idToken?.payload || session?.tokens?.accessToken?.payload || {};
+        const groups = Array.isArray(payload['cognito:groups'])
+          ? payload['cognito:groups'].map((g) => String(g).toLowerCase())
+          : [];
+        if (!groups.includes('admin')) {
+          await signOut({ global: false }).catch(() => {});
+          return {
+            ok: false,
+            error: 'Access denied: this account does not belong to the Admin group.',
+          };
+        }
+        return { ok: true, result };
       }
       throw err;
     }
@@ -105,14 +131,6 @@ export default function AdminLogin({ setAuthenticated }) {
     authStorage.setItem('ps_logged_in', 'true');
     authStorage.setItem('ps_role', 'admin');
     authStorage.setItem('ps_user_name', userName || 'Admin');
-    if (!localStorage.getItem('ps_admin_payments')) {
-      localStorage.setItem('ps_admin_payments', JSON.stringify([
-        { id: 'PAY-8821', amount: 347900, status: 'completed', date: '2026-12-06', buyer: 'Kannan Oil Mills Ltd', method: 'PhonePe Business UPI' },
-        { id: 'PAY-8822', amount: 229320, status: 'completed', date: '2026-12-05', buyer: 'Malabar Bio-Refineries', method: 'PhonePe Escrow' },
-        { id: 'PAY-8824', amount: 657000, status: 'completed', date: '2026-12-03', buyer: 'Kannan Oil Mills Ltd', method: 'Bank Transfer NEFT' },
-        { id: 'PAY-8825', amount: 435000, status: 'completed', date: '2026-12-01', buyer: 'Malabar Bio-Refineries', method: 'PhonePe Escrow' }
-      ]));
-    }
     if (remember) localStorage.setItem('ps_remember_admin', 'true');
     if (setAuthenticated) setAuthenticated(true);
     navigate('/admin/dashboard');
@@ -121,19 +139,20 @@ export default function AdminLogin({ setAuthenticated }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!identifier || !password) {
+    const cleanIdentifier = (identifier || '').trim();
+    if (!cleanIdentifier || !password) {
       setError('Please enter email and password.');
       return;
     }
     setLoading(true);
-    const res = await awsSignIn(identifier, password);
+    const res = await awsSignIn(cleanIdentifier, password);
     if (res.ok) {
       setLoading(false);
-      const userName = res.result?.attributes?.name || res.result?.username || identifier.split('@')[0];
+      const userName = res.result?.attributes?.name || res.result?.username || cleanIdentifier.split('@')[0];
       finishLogin(userName);
       return;
     }
-    setError(res.error || 'Invalid Cognito credentials. Use Quick Demo Access below to preview.');
+    setError(res.error || 'Invalid credentials. Please try again.');
     setLoading(false);
   };
 
@@ -655,29 +674,6 @@ export default function AdminLogin({ setAuthenticated }) {
                 ) : (
                   <>Login <ArrowRight size={17} /></>
                 )}
-              </button>
-              <button
-                type="button"
-                onClick={() => finishLogin('Obaidhur Rahaman (Demo Admin)')}
-                style={{
-                  width: '100%',
-                  height: 44,
-                  marginTop: 10,
-                  borderRadius: 12,
-                  border: `1px solid ${P.brandGreen}`,
-                  cursor: 'pointer',
-                  background: 'rgba(74, 222, 128, 0.12)',
-                  color: P.brandGreen,
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  fontFamily: 'inherit',
-                }}
-              >
-                <Zap size={15} /> Quick Demo Access (1-Click Sign In)
               </button>
             </form>
 

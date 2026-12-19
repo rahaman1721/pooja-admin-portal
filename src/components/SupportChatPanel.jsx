@@ -22,7 +22,7 @@ export default function SupportChatPanel({
           className={`flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest px-4 py-2 rounded-xl border transition-all ${
             isResolved
               ? 'bg-slate-50 dark:bg-white/5 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10'
-              : 'bg-[#F0FDF4] dark:bg-[#F0FDF4]0/10 text-green-700 dark:text-green-400 border-green-200 dark:border-green-500/20 hover:bg-green-100 dark:hover:bg-[#F0FDF4]0/30'
+              : 'bg-emerald-50 dark:bg-emerald-500/10 text-green-700 dark:text-green-400 border-green-200 dark:border-green-500/20 hover:bg-green-100 dark:hover:bg-emerald-500/25'
           }`}
         >
           {isResolved

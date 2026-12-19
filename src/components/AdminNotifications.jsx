@@ -16,15 +16,18 @@ export default function AdminNotifications() {
     setSending(true);
     try {
       const { awsService } = await import('../services/awsService');
-      await awsService.createNotification({
+      const created = await awsService.createNotification({
         notificationId: `ADMIN-NOTIF-${Date.now()}`,
         userId: target || 'all',
         title: title,
         message: message,
-        type: 'admin_broadcast',
+        type: 'alert',
         isRead: false,
         createdAt: new Date().toISOString(),
       });
+      if (!created) {
+        throw new Error('Notification save rejected by AWS AppSync');
+      }
       
       addToast('success', `Push Notification sent to ${target === 'all' ? 'All Users' : target === 'buyers' ? 'All Buyers' : 'All Sellers'}`);
       setTitle('');

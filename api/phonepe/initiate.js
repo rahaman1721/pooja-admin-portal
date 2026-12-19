@@ -4,7 +4,18 @@ import {
   getPhonePeAccessToken,
   signPayload,
   sendNotConfigured,
+  sanitizeRedirectUrl,
 } from '../_phonepeHelper.js';
+import { requireCognitoAuth } from '../_authHelper.js';
+
+const PLAN_PRICES_PAISE = {
+  gold: 49900,
+  diamond: 149900,
+};
+const PACK_PRICE_PAISE = 59; // ₹0.59 per 2-scan pack
+const MIN_PACKS = 2;
+const MAX_PACKS = 500;
+const MAX_GENERIC_PAISE = 50000000; // ₹5,00,000 cap per order
 
 function sanitizeOrderId(raw) {
   return String(raw || '')
@@ -13,27 +24,47 @@ function sanitizeOrderId(raw) {
     .slice(0, 63);
 }
 
+function resolveAuthoritativeAmountPaise(body) {
+  const planId = String(body.planId || '').trim().toLowerCase();
+  if (planId && PLAN_PRICES_PAISE[planId]) {
+    return PLAN_PRICES_PAISE[planId];
+  }
+  if (body.packCount != null) {
+    const packs = Math.floor(Number(body.packCount));
+    if (!Number.isFinite(packs) || packs < MIN_PACKS || packs > MAX_PACKS) {
+      return 0;
+    }
+    return packs * PACK_PRICE_PAISE;
+  }
+  const requested = Math.round(Number(body.amountPaise || 0));
+  if (!Number.isFinite(requested) || requested < 100 || requested > MAX_GENERIC_PAISE) {
+    return 0;
+  }
+  return requested;
+}
+
 export default async function handler(req, res) {
   if (handlePreflight(req, res)) return;
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
+  const claims = await requireCognitoAuth(req, res);
+  if (!claims) return;
+
   const cfg = getPhonePeConfig();
   if (!cfg.configured) return sendNotConfigured(res);
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
-    const amountPaise = Math.round(Number(body.amountPaise || 0));
+    const amountPaise = resolveAuthoritativeAmountPaise(body);
     const merchantTransactionId = sanitizeOrderId(body.merchantTransactionId || body.merchantOrderId);
-    const merchantUserId = String(body.merchantUserId || 'usr_guest').trim().slice(0, 64);
+    const merchantUserId = String(claims.sub || body.merchantUserId || 'usr_auth').trim().slice(0, 64);
     const mobileNumber = String(body.mobileNumber || '').replace(/\D/g, '').slice(-10);
-    const requestedRedirect = String(body.redirectUrl || '').trim();
-    const redirectUrl = /^https?:\/\//i.test(requestedRedirect)
-      ? requestedRedirect
-      : `https://pooja.globaltubingscomponents.com/payment-return?txnId=${encodeURIComponent(merchantTransactionId)}`;
+    const fallbackRedirect = `https://pooja.globaltubingscomponents.com/payment-return?txnId=${encodeURIComponent(merchantTransactionId)}`;
+    const redirectUrl = sanitizeRedirectUrl(body.redirectUrl, fallbackRedirect);
 
-    if (!merchantTransactionId || !Number.isFinite(amountPaise) || amountPaise < 100) {
+    if (!merchantTransactionId || !amountPaise) {
       return res.status(400).json({ ok: false, error: 'Invalid transaction ID or amount (minimum ₹1).' });
     }
 
@@ -53,6 +84,14 @@ export default async function handler(req, res) {
           message: 'Pooja Coconut Scan AI Order Payment',
           merchantUrls: {
             redirectUrl,
+          },
+          paymentModeConfig: {
+            version: 'V2',
+            enabledPaymentModes: [
+              { type: 'UPI', flows: ['INTENT', 'COLLECT', 'QR'] },
+              { type: 'CARD' },
+              { type: 'NET_BANKING' },
+            ],
           },
         },
       };
@@ -113,9 +152,10 @@ export default async function handler(req, res) {
     });
 
     const data = await ppRes.json().catch(() => ({}));
-    const redirectInfoUrl = data?.data?.instrumentResponse?.redirectInfo?.url;
+    const redirectInfo = data?.data?.instrumentResponse?.redirectInfo;
+    const intentUrl = data?.data?.instrumentResponse?.intentUrl;
 
-    if (!ppRes.ok || !data?.success || !redirectInfoUrl) {
+    if (!ppRes.ok || !data?.success) {
       return res.status(ppRes.status >= 400 ? ppRes.status : 502).json({
         ok: false,
         error: data?.message || 'PhonePe payment initiation failed.',
@@ -127,9 +167,10 @@ export default async function handler(req, res) {
       ok: true,
       apiVersion: 'v1',
       merchantTransactionId,
-      redirectUrl: redirectInfoUrl,
+      redirectUrl: redirectInfo?.url || null,
+      intentUrl: intentUrl || null,
     });
-  } catch (err) {
-    return res.status(500).json({ ok: false, error: err?.message || 'Server error initiating PhonePe payment.' });
+  } catch {
+    return res.status(500).json({ ok: false, error: 'PhonePe initiation server error.' });
   }
 }

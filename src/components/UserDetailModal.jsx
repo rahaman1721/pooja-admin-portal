@@ -6,9 +6,11 @@ import { awsService } from '../services/awsService';
 const AVATAR_COLORS = ['#6366f1', '#8B5CF6', '#16A34A', '#F59E0B', '#EF4444', '#ec4899'];
 
 const ROLE_BADGE = {
+  BOTH:   'bg-purple-50 text-purple-700 border-purple-100 dark:bg-purple-500/10 dark:text-purple-400 dark:border-purple-500/20',
   SELLER: 'bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20',
   BUYER:  'bg-blue-50 text-blue-700 border-blue-100 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20',
   GUEST:  'bg-orange-50 text-orange-700 border-orange-100 dark:bg-orange-500/10 dark:text-orange-400 dark:border-orange-500/20',
+  'Buyer & Seller': 'bg-purple-50 text-purple-700 border-purple-100 dark:bg-purple-500/10 dark:text-purple-400 dark:border-purple-500/20',
   Seller: 'bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20',
   Buyer:  'bg-blue-50 text-blue-700 border-blue-100 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20',
   Guest:  'bg-orange-50 text-orange-700 border-orange-100 dark:bg-orange-500/10 dark:text-orange-400 dark:border-orange-500/20',
@@ -174,7 +176,7 @@ export default function UserDetailModal({ user, onClose, colorIndex, isBlocked, 
 
       <div className="fixed inset-0 z-50 flex" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={onClose}>
         <div
-          className="ml-auto h-full w-[580px] bg-white dark:bg-[#161616] border-l border-slate-200 dark:border-white/5 overflow-y-auto flex flex-col shadow-2xl"
+          className="ml-auto h-full w-full max-w-[580px] bg-white dark:bg-[#161616] border-l border-slate-200 dark:border-white/5 overflow-y-auto flex flex-col shadow-2xl"
           onClick={e => e.stopPropagation()}
         >
           {/* Header */}
@@ -215,7 +217,7 @@ export default function UserDetailModal({ user, onClose, colorIndex, isBlocked, 
           </div>
 
           {/* Scan & Trade Activity */}
-          {(user.title === 'Seller' || user.role === 'SELLER' || (user.totalScans ?? 0) > 0) && (
+          {(user.title === 'Seller' || user.role === 'SELLER' || user.role === 'BOTH' || (user.totalScans ?? 0) > 0) && (
             <div className="p-6 border-b border-slate-100 dark:border-white/5 space-y-4">
               <div className="grid grid-cols-3 gap-3">
                 {[
@@ -238,7 +240,7 @@ export default function UserDetailModal({ user, onClose, colorIndex, isBlocked, 
                         <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-zinc-300 truncate">{s.inspectionId || s.id}</span>
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="text-[10px] text-slate-400 dark:text-zinc-500">{s.location || '—'}</span>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-500/15 text-orange-500">{s.qualityScore ?? 0}%</span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-500/15 text-orange-500">{s.aiGradeScore ?? s.qualityScore ?? 0}%</span>
                         </div>
                       </div>
                     ))}

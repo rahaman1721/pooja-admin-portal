@@ -2,7 +2,7 @@ import { Bug } from 'lucide-react';
 
 const STATUS_COLORS = {
   Open:     'bg-yellow-50 text-yellow-700 dark:bg-yellow-500/10 dark:text-yellow-400',
-  Resolved: 'bg-[#F0FDF4]  text-green-700  dark:bg-[#F0FDF4]0/10  dark:text-green-400',
+  Resolved: 'bg-emerald-50 text-green-700 dark:bg-emerald-500/10 dark:text-green-400',
 };
 
 export default function SupportTicketList({ tickets, selectedId, onSelectTicket }) {

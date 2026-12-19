@@ -1,12 +1,38 @@
 import crypto from 'node:crypto';
+import process from 'node:process';
 
 const ALLOWED_ORIGIN_PATTERNS = [
   /^https:\/\/pooja\.globaltubingscomponents\.com$/i,
-  /^https:\/\/pooja-admin.*\.vercel\.app$/i,
-  /^https?:\/\/localhost(:\d+)?$/i,
+  /^https:\/\/pooja-scans-app\.vercel\.app$/i,
+  /^https:\/\/pooja-admin-portal(?:-[a-z0-9-]+)?\.vercel\.app$/i,
+  /^https?:\/\/localhost(?::\d+)?$/i,
+  /^https?:\/\/127\.0\.0\.1(?::\d+)?$/i,
   /^capacitor:\/\/localhost$/i,
   /^ionic:\/\/localhost$/i,
 ];
+
+const ALLOWED_REDIRECT_HOST_PATTERNS = [
+  /^pooja\.globaltubingscomponents\.com$/i,
+  /^pooja-scans-app\.vercel\.app$/i,
+  /^pooja-admin-portal(?:-[a-z0-9-]+)?\.vercel\.app$/i,
+  /^localhost$/i,
+  /^127\.0\.0\.1$/i,
+];
+
+export function sanitizeRedirectUrl(requestedUrl, fallbackUrl) {
+  const raw = String(requestedUrl || '').trim();
+  if (!raw) return fallbackUrl;
+  try {
+    const parsed = new URL(raw);
+    const isHttp = parsed.protocol === 'https:' || (parsed.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/i.test(parsed.hostname));
+    if (isHttp && ALLOWED_REDIRECT_HOST_PATTERNS.some((re) => re.test(parsed.hostname))) {
+      return parsed.toString();
+    }
+  } catch {
+    // ignore malformed URL
+  }
+  return fallbackUrl;
+}
 
 let cachedOAuthToken = {
   key: '',

@@ -168,8 +168,8 @@ export default function AdminPayments() {
       (escrowItems) => {
         if (escrowItems && escrowItems.length > 0) {
           setPayments(prev => {
-            // Retain subscription records while updating live escrow records
-            const nonEscrow = prev.filter(p => p.type === 'subscription');
+            // Retain recharge & subscription records while updating live escrow records
+            const nonEscrow = prev.filter(p => p.type === 'subscription' || p.type === 'scan_credit');
             const merged = [...escrowItems, ...nonEscrow];
             syncWeeklySalesSummary({ trades: tradesRef.current, payments: merged });
             return merged;
@@ -230,25 +230,39 @@ export default function AdminPayments() {
 
   const handleTriggerPayout = async (payment) => {
     try {
-      const accountNumber = payment?.bankAccount || payment?.accountNumber;
-      const ifsc = payment?.ifsc || payment?.bankIfsc;
+      let accountNumber = payment?.bankAccount || payment?.accountNumber;
+      let ifsc = payment?.ifsc || payment?.bankIfsc;
+      if ((!accountNumber || !ifsc) && payment?.sellerId) {
+        const users = await awsService.fetchUsers().catch(() => []);
+        const seller = (users || []).find(u => u.userId === payment.sellerId || u.id === payment.sellerId);
+        accountNumber = accountNumber || seller?.bankAccount;
+        ifsc = ifsc || seller?.ifscCode;
+      }
       if (!accountNumber || !ifsc) {
-        alert('Seller banking information is missing. Cannot process payout.');
+        addToast('error', 'Seller bank account / IFSC missing in profile. Ask seller to complete UPI/Bank Setup.');
         return;
       }
 
+      const payoutPaise = Math.round(Number(payment.netSellerAmount || payment.amount || 0) * 100);
       const res = await createSellerPayout({
         accountNumber,
         ifsc,
         name: payment.sellerId,
-        amount: (payment.netSellerAmount || payment.amount) * 100,
+        amountPaise: payoutPaise,
         sellerId: payment.sellerId,
       });
+      await awsService.recordPayout(payment.sellerId, Number(payment.netSellerAmount || payment.amount || 0), res.payoutId);
       setPayments(prev => prev.map(p => p.id === payment.id ? { ...p, status: 'payout_sent', payoutId: res.payoutId } : p));
       addToast('success', `Bank Payout initiated via PhonePe / IMPS! Payout ID: ${res.payoutId}`);
     } catch (err) {
       addToast('error', err?.message || 'Payout trigger failed.');
     }
+  };
+
+  const escapeCsvCell = (val) => {
+    const raw = String(val ?? '');
+    const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${neutralized.replace(/"/g, '""')}"`;
   };
 
   const handleExport = () => {
@@ -264,17 +278,18 @@ export default function AdminPayments() {
         p.platformFee || calculateFees(p.amount || 0).platformFee,
         p.netSellerAmount || calculateFees(p.amount || 0).netSellerAmount,
         p.gatewayRef || p.razorpayPaymentId || '—',
-        p.status,
+        p.status || 'initiated',
         p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-IN') : '',
       ])
-    ].map(r => r.join(',')).join('\n');
+    ].map(r => r.map(escapeCsvCell).join(',')).join('\n');
 
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href     = url;
     a.download = `pooja-scans-escrow-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     addToast('success', 'Payments & Escrow CSV exported!');
   };
 
@@ -520,7 +535,7 @@ export default function AdminPayments() {
                           ) : (
                             <span className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${STATUS_BADGE[p.status] || STATUS_BADGE.initiated}`}>
                               <CheckCircle2 size={11} />
-                              {p.status.toUpperCase()}
+                              {String(p.status || 'initiated').toUpperCase()}
                             </span>
                           )}
 

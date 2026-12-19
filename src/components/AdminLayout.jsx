@@ -4,6 +4,7 @@ import '../index.css';
 import { ThemeContext } from '../context/ThemeContext';
 import { ToastProvider } from '../context/ToastContext';
 import ToastContainer from './common/ToastContainer';
+import AwsIcon from './common/AwsIcon';
 import AdminSidebar from './AdminSidebar';
 import { mainNav, helpNav } from '../constants/adminNav';
 import AdminHeader from './AdminHeader';
@@ -50,7 +51,18 @@ export default function AdminLayout() {
                 &copy; 2026 Pooja Scan AI. All rights reserved. &bull; Owned by{' '}
                 <strong className="text-slate-700 dark:text-zinc-200 font-semibold">Global Tubings Components</strong>
               </span>
-              <span>Powered by AWS</span>
+              <span className="inline-flex flex-wrap items-center gap-1.5 leading-none">
+                <span>
+                  Developed by{' '}
+                  <strong className="text-slate-700 dark:text-zinc-200 font-semibold">Obi Rahaman</strong>
+                </span>
+                <span aria-hidden="true">&bull;</span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-zinc-200">
+                  <span>Powered by</span>
+                  <AwsIcon className="w-5 h-3.5 translate-y-[0.5px]" />
+                  <span>AWS</span>
+                </span>
+              </span>
             </footer>
           </div>
         </main>

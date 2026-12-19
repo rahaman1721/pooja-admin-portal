@@ -2,34 +2,55 @@ import { useState, useEffect } from 'react';
 import { Search, RefreshCw } from 'lucide-react';
 import UserDetailModal from './UserDetailModal';
 import { awsService } from '../services/awsService';
+import { useToast } from '../context/toastContextValue';
+import AwsIcon from './common/AwsIcon';
 
 const AVATAR_COLORS = ['bg-indigo-600', 'bg-purple-600', 'bg-emerald-600', 'bg-amber-500', 'bg-rose-600', 'bg-pink-600'];
 
 const REGION_COORDS = {
+  'chennai': [13.0827, 80.2707],
   'pollachi': [10.6609, 77.0048],
   'coimbatore': [11.0168, 76.9558],
   'erode': [11.3410, 77.7172],
   'tirupur': [11.1085, 77.3411],
+  'tiruppur': [11.1085, 77.3411],
   'nagercoil': [8.1833, 77.4119],
   'kanyakumari': [8.0883, 77.5385],
   'thanjavur': [10.7870, 79.1378],
+  'papanasam': [10.9278, 79.2690],
   'madurai': [9.9252, 78.1198],
   'salem': [11.6643, 78.1460],
+  'trichy': [10.7905, 78.7047],
+  'tiruchirappalli': [10.7905, 78.7047],
   'tiptur': [13.2625, 76.4786],
-  'tamil nadu': [11.0168, 76.9558],
-  'india': [10.6609, 77.0048],
+  'bengaluru': [12.9716, 77.5946],
+  'bangalore': [12.9716, 77.5946],
+  'kochi': [9.9312, 76.2673],
 };
 
 function getCoordsForLocation(locStr) {
   if (!locStr) return null;
-  const lower = String(locStr).toLowerCase();
+  const raw = String(locStr);
+  const degMatch = raw.match(/([0-9.]+)\s*°\s*([NS])\s*,\s*([0-9.]+)\s*°\s*([EW])/i);
+  if (degMatch) {
+    const lat = parseFloat(degMatch[1]) * (degMatch[2].toUpperCase() === 'S' ? -1 : 1);
+    const lng = parseFloat(degMatch[3]) * (degMatch[4].toUpperCase() === 'W' ? -1 : 1);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) return [lat, lng];
+  }
+  const numMatch = raw.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);
+  if (numMatch) {
+    return [parseFloat(numMatch[1]), parseFloat(numMatch[2])];
+  }
+  const lower = raw.toLowerCase();
   for (const [region, coords] of Object.entries(REGION_COORDS)) {
     if (lower.includes(region)) return coords;
   }
+  // Leave unknown cities as null so UserDetailModal geocodes exact location via Nominatim
   return null;
 }
 
 export default function UsersTable() {
+  const { addToast }            = useToast();
   const [users, setUsers]       = useState([]);
   const [loading, setLoading]   = useState(false);
   const [query, setQuery]       = useState('');
@@ -42,12 +63,16 @@ export default function UsersTable() {
     try {
       const awsUsers = await awsService.fetchUsers();
       if (awsUsers && awsUsers.length > 0) {
+        const blocked = [];
         const formatted = awsUsers.map((u, i) => {
           const userCoords = (u.lat && u.lng) ? [u.lat, u.lng] : getCoordsForLocation(u.location);
           const isGuestUser = (u.userId && u.userId.startsWith('GST-')) || (u.id && u.id.startsWith('GST-')) || (u.role === 'guest');
+          const pk = u.id || u.userId || 'N/A';
+          if (u.isActive === false || u.isBlocked) blocked.push(pk);
 
           return {
-            id: u.userId || u.id || 'N/A',
+            id: pk,
+            userId: u.userId || u.id || 'N/A',
             name: u.name || u.email?.split('@')[0] || (isGuestUser ? 'Guest Scanner' : 'Unknown'),
             tier: String(u.subscriptionPlan || '').toLowerCase() === 'diamond' ? 'Diamond' : String(u.subscriptionPlan || '').toLowerCase() === 'gold' ? 'Gold' : 'Demo',
             email: u.email || '',
@@ -69,8 +94,10 @@ export default function UsersTable() {
           };
         });
         setUsers(formatted);
+        setBlockedIds(blocked);
       } else {
         setUsers([]);
+        setBlockedIds([]);
       }
     } catch (e) {
       console.warn('Live users fetch error:', e);
@@ -96,7 +123,7 @@ export default function UsersTable() {
   const filtered = users.filter(u =>
     u.name.toLowerCase().includes(query.toLowerCase()) ||
     u.location.toLowerCase().includes(query.toLowerCase()) ||
-    u.id.toLowerCase().includes(query.toLowerCase()) ||
+    (u.userId || u.id).toLowerCase().includes(query.toLowerCase()) ||
     u.email.toLowerCase().includes(query.toLowerCase())
   );
 
@@ -108,21 +135,53 @@ export default function UsersTable() {
     else setSelected(filtered.map(u => u.id));
   };
 
-  const toggleBlock = (id) =>
-    setBlockedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  const toggleBlock = async (id) => {
+    const currentlyBlocked = blockedIds.includes(id);
+    try {
+      if (currentlyBlocked) {
+        await awsService.unblockUser(id);
+        setBlockedIds(prev => prev.filter(x => x !== id));
+        addToast('success', 'Participant unblocked in AWS DynamoDB.');
+      } else {
+        await awsService.blockUser(id);
+        setBlockedIds(prev => [...prev, id]);
+        addToast('warning', 'Participant blocked in AWS DynamoDB.');
+      }
+    } catch (err) {
+      console.error('[UsersTable] Block toggle failed:', err);
+      addToast('error', 'Failed to update participant status in AWS.');
+    }
+  };
+
+  const handleBulkBlock = async (blockTarget) => {
+    if (!selected.length) return;
+    try {
+      await Promise.all(selected.map(id => blockTarget ? awsService.blockUser(id) : awsService.unblockUser(id)));
+      setBlockedIds(prev => blockTarget
+        ? Array.from(new Set([...prev, ...selected]))
+        : prev.filter(id => !selected.includes(id))
+      );
+      addToast('success', `${blockTarget ? 'Blocked' : 'Unblocked'} ${selected.length} participant(s).`);
+      setSelected([]);
+    } catch (err) {
+      console.error('[UsersTable] Bulk block failed:', err);
+      addToast('error', 'Bulk update failed.');
+    }
+  };
 
   return (
     <>
       <div className="bg-white dark:bg-[#141517] border border-slate-200/80 dark:border-white/10 rounded-2xl overflow-hidden shadow-sm dark:shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4.5 border-b border-slate-100 dark:border-white/5 bg-slate-50/70 dark:bg-[#18191c]/50">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-100 dark:border-white/5 bg-slate-50/70 dark:bg-[#18191c]/50">
           <div>
             <div className="flex items-center gap-3">
               <h3 className="text-slate-900 dark:text-white font-extrabold text-base tracking-wider uppercase">
                 PARTICIPANT DIRECTORY
               </h3>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold tracking-widest border border-emerald-500/20 dark:border-emerald-500/30">
-                AWS LIVE SYNC
+              <span className="inline-flex items-center gap-2 text-[10px] leading-none px-3 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold tracking-wider border border-emerald-500/20 dark:border-emerald-500/30 whitespace-nowrap">
+                <AwsIcon className="w-5 h-3.5 translate-y-[0.5px]" />
+                <span>AWS LIVE SYNC</span>
               </span>
             </div>
             <p className="text-slate-500 dark:text-zinc-500 text-[11px] mt-1 font-semibold tracking-wider uppercase">
@@ -130,7 +189,23 @@ export default function UsersTable() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {selected.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => handleBulkBlock(true)}
+                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[10px] font-black uppercase tracking-wider"
+                >
+                  Block ({selected.length})
+                </button>
+                <button
+                  onClick={() => handleBulkBlock(false)}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black uppercase tracking-wider"
+                >
+                  Unblock
+                </button>
+              </div>
+            )}
             <button 
               onClick={loadLiveUsers} 
               disabled={loading}
@@ -139,7 +214,7 @@ export default function UsersTable() {
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             </button>
-            <div className="flex items-center gap-2.5 bg-white dark:bg-[#1b1c20] border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2 w-72 focus-within:border-indigo-500/50 dark:focus-within:border-emerald-500/50 transition-all">
+            <div className="flex items-center gap-2.5 bg-white dark:bg-[#1b1c20] border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2 w-full sm:w-72 focus-within:border-indigo-500/50 dark:focus-within:border-emerald-500/50 transition-all">
               <Search size={14} className="text-slate-400 dark:text-zinc-500 flex-shrink-0" />
               <input 
                 value={query} 
@@ -152,10 +227,10 @@ export default function UsersTable() {
         </div>
 
         {/* Table */}
-        <div className="overflow-x-auto">
+        <div className="max-h-[390px] overflow-x-auto overflow-y-auto">
           <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-100 dark:border-white/5 bg-slate-50/50 dark:bg-[#18191c]/30">
+            <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-[#18191c]/95 backdrop-blur-sm">
+              <tr className="border-b border-slate-100 dark:border-white/5">
                 <th className="px-6 py-3.5 w-10">
                   <input 
                     type="checkbox" 
@@ -210,7 +285,7 @@ export default function UsersTable() {
                         className="rounded border-slate-300 dark:border-zinc-700 text-indigo-600 dark:text-emerald-500 focus:ring-0 accent-indigo-600 dark:accent-emerald-500 cursor-pointer" 
                       />
                     </td>
-                    <td className="px-4 py-4 font-mono text-xs font-semibold text-slate-500 dark:text-zinc-500 uppercase tracking-tight">{user.id}</td>
+                    <td className="px-4 py-4 font-mono text-xs font-semibold text-slate-500 dark:text-zinc-500 uppercase tracking-tight">{user.userId || user.id}</td>
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-3">
                         <div className={`w-9 h-9 rounded-full flex items-center justify-center text-white text-xs font-extrabold shadow-sm flex-shrink-0 ${user.color || 'bg-indigo-600'}`}>
@@ -236,6 +311,10 @@ export default function UsersTable() {
                         <span className="text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-widest bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20">
                           SELLER
                         </span>
+                      ) : user.title === 'BOTH' ? (
+                        <span className="text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-widest bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-200 dark:border-purple-500/20">
+                          BOTH
+                        </span>
                       ) : user.isGuest || user.title === 'GUEST' ? (
                         <span className="text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-widest bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20">
                           GUEST
@@ -254,6 +333,12 @@ export default function UsersTable() {
             )}
           </table>
         </div>
+        {!loading && filtered.length > 0 && (
+          <div className="px-6 py-2.5 border-t border-slate-100 dark:border-white/5 bg-slate-50/70 dark:bg-[#18191c]/50 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-zinc-500">
+            <span>{filtered.length} participant{filtered.length === 1 ? '' : 's'}</span>
+            {filtered.length > 5 && <span>Scroll inside table to view more</span>}
+          </div>
+        )}
       </div>
 
       {viewUser && (

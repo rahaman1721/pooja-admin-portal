@@ -24,9 +24,9 @@ function getGradeMeta(score, explicitGrade, noCoconut = false) {
   if (noCoconut) {
     return { code: 'NO COCONUT', title: 'No Coconut Detected — AI Score 0%', tone: 'red', accent: '#EF4444' };
   }
-  const g = explicitGrade || (score >= 80 ? 'A' : score >= 60 ? 'B' : score >= 40 ? 'C' : 'REJECT');
-  if (g === 'A' || score >= 80) {
-    return { code: 'GRADE A', title: 'Certified Export Grade Coconut', tone: 'orange', accent: '#FF7138' };
+  const g = String(explicitGrade || (score >= 80 ? 'A' : score >= 60 ? 'B' : score >= 40 ? 'C' : 'REJECT')).toUpperCase();
+  if (g === 'A+' || g === 'A' || score >= 80) {
+    return { code: g === 'A+' ? 'GRADE A+' : 'GRADE A', title: 'Certified Export Grade Coconut', tone: 'orange', accent: '#FF7138' };
   }
   if (g === 'B' || score >= 60) {
     return { code: 'GRADE B', title: 'Domestic Commercial Grade Coconut', tone: 'amber', accent: '#D97706' };
@@ -143,6 +143,10 @@ export default function ScanReportsTable() {
         try { notes = JSON.parse(ins.inspectorNotes || '{}'); } catch { notes = {}; }
 
         const score = Number(ins.aiGradeScore ?? 0);
+        const overridden = Boolean(notes.manualOverride && notes.adminGrade);
+        const noCoconut = overridden
+          ? false
+          : (notes.error === 'NO_COCONUT_DETECTED' || ins.aiGradeLabel === 'No Coconut Detected' || (score === 0 && Number(ins.defectPercentage) === 0));
         return {
           id: ins.inspectionId || ins.id || `REP-${2000 + i}`,
           date: ins.createdAt
@@ -156,8 +160,8 @@ export default function ScanReportsTable() {
           phone: notes.phone || '—',
           batchName: notes.batchName || 'Standard Quality Scan',
           score,
-          noCoconut: notes.error === 'NO_COCONUT_DETECTED' || ins.aiGradeLabel === 'No Coconut Detected' || (score === 0 && Number(ins.defectPercentage) === 0),
-          grade: notes.grade || (score >= 80 ? 'A' : score >= 60 ? 'B' : score >= 40 ? 'C' : 'REJECT'),
+          noCoconut,
+          grade: overridden ? notes.adminGrade : (notes.grade || (score >= 80 ? 'A' : score >= 60 ? 'B' : score >= 40 ? 'C' : 'REJECT')),
           gradeLabel: ins.aiGradeLabel || '',
           isGuest: notes.guestMode || String(notes.userId || ins.buyerId || '').startsWith('GST-'),
           scans: parseSampleImages(ins.sampleImages, ins.imageUrl),

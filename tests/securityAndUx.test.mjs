@@ -7,6 +7,7 @@ import refundHandler from '../api/phonepe/refund.js';
 import payoutHandler from '../api/phonepe/payout.js';
 import statusHandler from '../api/phonepe/status/[merchantTransactionId].js';
 import callbackHandler from '../api/phonepe/callback.js';
+import reportExternalHandler, { buildExternalTransactionPayload } from '../api/play-billing/report-external-transaction.js';
 import { sanitizeRedirectUrl } from '../api/_phonepeHelper.js';
 import { formatDisplayCity, isCoordinateString } from '../src/utils/locationFormat.js';
 import { extractLivePayments, classifyPaymentBucket } from '../src/utils/paymentStats.js';
@@ -135,4 +136,37 @@ test('extractLivePayments deduplicates notifications and escrow payments accurat
   assert.equal(classifyPaymentBucket(merged.find(p => p.id === 'PAY_1')), 'gold');
   assert.equal(classifyPaymentBucket(merged.find(p => p.id === 'PAY_2')), 'scan_pack');
   assert.equal(classifyPaymentBucket(merged.find(p => p.id === 'ESC_3')), 'escrow');
+});
+
+test('Play Billing external transaction report endpoint requires auth and formats micros accurately', async () => {
+  const res = createMockRes();
+  await reportExternalHandler({
+    method: 'POST',
+    headers: {},
+    body: { merchantTransactionId: 'TXN_UCB_1', externalTransactionToken: 'tok_1', amountInr: 499 },
+  }, res);
+  assert.equal(res.state.statusCode, 401);
+
+  const subPayload = buildExternalTransactionPayload({
+    amountInr: 499,
+    currency: 'INR',
+    externalTransactionToken: 'ext_tok_sub',
+    productType: 'subs',
+    transactionTime: '2026-12-19T12:00:00Z',
+  });
+  assert.equal(subPayload.originalPreTaxAmount.priceMicros, '499000000');
+  assert.equal(subPayload.originalPreTaxAmount.currency, 'INR');
+  assert.equal(subPayload.recurringTransaction?.externalTransactionToken, 'ext_tok_sub');
+  assert.equal(subPayload.oneTimeTransaction, undefined);
+
+  const packPayload = buildExternalTransactionPayload({
+    amountInr: 1.18,
+    currency: 'INR',
+    externalTransactionToken: 'ext_tok_pack',
+    productType: 'inapp',
+    transactionTime: '2026-12-19T12:00:00Z',
+  });
+  assert.equal(packPayload.originalPreTaxAmount.priceMicros, '1180000');
+  assert.equal(packPayload.oneTimeTransaction?.externalTransactionToken, 'ext_tok_pack');
+  assert.equal(packPayload.recurringTransaction, undefined);
 });

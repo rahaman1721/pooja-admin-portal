@@ -257,8 +257,7 @@ Proprietary — All rights reserved by **Pooja Coconut Scan AI** & **Obaidhur Ra
 
 </div>
 
-### 🔍 ATS Search Tags & Hiring Hashtags
-#FullStackDeveloper #React19 #NodeJS #AWSAmplify #DynamoDB #Cognito #PhonePeUPI #FinTech #AgriTech #AppSec #ChennaiJobs #MaduraiJobs #SingaporeTech #DubaiJobs #SaudiArabiaJobs #ImmediateJoiner
+<!-- Technical & Role Keywords: FullStackDeveloper, React19, NodeJS, AWSAmplify, DynamoDB, Cognito, PhonePeUPI, FinTech, AgriTech, AppSec, ChennaiJobs, MaduraiJobs, SingaporeTech, DubaiJobs, SaudiArabiaJobs, ImmediateJoiner -->
 
 <div align="center">
   <sub>Designed, Engineered & Security-Verified by Obaidhur Rahaman © 2026</sub>

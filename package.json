@@ -15,7 +15,7 @@
   "dependencies": {
     "@aws-amplify/ui-react": "^6.15.6",
     "@vercel/analytics": "^2.0.1",
-    "autoprefixer": "^10.5.0",
+    "autoprefixer": "^10.7.1",
     "aws-amplify": "^6.20.0",
     "clsx": "^2.1.1",
     "cors": "^2.8.6",

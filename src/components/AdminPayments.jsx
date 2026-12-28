@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Search, Download, CheckCircle2, Clock, RefreshCw, Loader2, RotateCcw, CreditCard, ShieldCheck, SendHorizontal, Zap } from 'lucide-react';
+import { Search, Download, CheckCircle2, Clock, RefreshCw, Loader2, RotateCcw, CreditCard, ShieldCheck, SendHorizontal, Zap, AlertCircle } from 'lucide-react';
 import { useToast } from '../context/toastContextValue';
 import { awsService } from '../services/awsService';
 import { calculateFees, initiatePhonePeRefund, createSellerPayout, isPhonePeGatewayConfigured } from '../services/phonepeService';
@@ -74,7 +74,7 @@ export default function AdminPayments() {
       const escrow = Array.isArray(escrowData) ? escrowData : [];
       tradesRef.current = Array.isArray(tradeData) ? tradeData : [];
 
-      // Parse live PhonePe recharge & plan checkout notifications (₹0.59 packs, Gold ₹499, Diamond ₹1,499)
+      // Parse live PhonePe recharge & plan checkout notifications (₹0.59 packs, Gold ₹499, Diamond ₹1,499, failed/cancelled attempts)
       const rechargeNotifs = [];
       for (const n of notifData || []) {
         const rawMsg = n.message || '';
@@ -82,17 +82,20 @@ export default function AdminPayments() {
         try {
           const parsed = JSON.parse(rawMsg);
           const pType = String(parsed.paymentType || '').toLowerCase();
-          if (pType !== 'scan_credit' && pType !== 'subscription' && !parsed.rechargeCategory) continue;
+          const st = String(parsed.status || 'completed').toLowerCase();
+          const isFailedEntry = st === 'failed' || st === 'cancelled' || st === 'declined' || Boolean(parsed.failureReason);
+          if (pType !== 'scan_credit' && pType !== 'subscription' && pType !== 'trade' && !parsed.rechargeCategory && !isFailedEntry) continue;
           const id = parsed.paymentId || n.notificationId || n.id;
           rechargeNotifs.push({
             id,
             paymentId: id,
-            tradeId: parsed.subscriptionPlan ? `PLAN-${String(parsed.subscriptionPlan).toUpperCase()}` : `PACK-${parsed.scansAdded || 2}SC`,
+            tradeId: parsed.subscriptionPlan ? `PLAN-${String(parsed.subscriptionPlan).toUpperCase()}` : parsed.scansAdded ? `PACK-${parsed.scansAdded}SC` : (parsed.tradeId || 'UPI-ORDER'),
             type: pType || (parsed.subscriptionPlan ? 'subscription' : 'scan_credit'),
-            status: parsed.status || 'completed',
+            status: st,
+            failureReason: parsed.failureReason || '',
             amount: Number(parsed.amount || 0),
             platformFee: 0,
-            netSellerAmount: Number(parsed.amount || 0),
+            netSellerAmount: isFailedEntry ? 0 : Number(parsed.amount || 0),
             buyerId: parsed.buyerId || n.userId || '—',
             sellerId: parsed.description || (parsed.subscriptionPlan ? `${parsed.subscriptionPlan} plan` : 'Scan Pack'),
             userRole: parsed.userRole || 'user',
@@ -104,30 +107,37 @@ export default function AdminPayments() {
         } catch { /* ignore non-JSON notification */ }
       }
 
-      // Secondary: pull UserProfiles to surface subscription payments if not already in Notification ledger
-      // (both seller premium + buyer plan subscriptions)
+      // Secondary: pull UserProfiles to surface paid subscription payments if not already in Notification ledger
+      // Exclude free 'demo' / ₹0 placeholder rows so Admin ledger stays clean and real
       let subRecords = [];
       try {
         const users = await awsService.fetchUsers();
         subRecords = (users || [])
-          .filter(u => u.subscriptionPlan || u.subscriptionStatus === 'active' || u.isPremium)
-          .map(u => ({
-            id:              u.subscriptionGrantId || `sub_${u.id}`,
-            paymentId:       u.subscriptionPaymentId || u.subscriptionGrantId || `sub_${u.id}`,
-            tradeId:         u.subscriptionPlan ? `PLAN-${String(u.subscriptionPlan).toUpperCase()}` : null,
-            type:            'subscription',
-            status:          u.subscriptionStatus || 'subscribed',
-            amount:          u.subscriptionAmount || (String(u.subscriptionPlan || '').toLowerCase() === 'diamond' ? 1499 : String(u.subscriptionPlan || '').toLowerCase() === 'gold' ? 499 : 0),
-            platformFee:     0,
-            netSellerAmount: u.subscriptionAmount || 0,
-            buyerId:         u.role === 'buyer' || u.role === 'both' ? (u.name || u.userId || u.id) : null,
-            sellerId:        u.role === 'seller' ? (u.name || u.userId || u.id) : null,
-            userRole:        u.role || 'user',
-            userName:        u.name || u.email || u.id,
-            subscriptionPlan: u.subscriptionPlan || 'Premium',
-            razorpayPaymentId: u.subscriptionPaymentId || u.razorpayPaymentId || null,
-            createdAt:       u.subscriptionStartAt || u.subscriptionStartDate || u.createdAt,
-          }));
+          .filter(u => {
+            const plan = String(u.subscriptionPlan || '').toLowerCase();
+            return (plan === 'gold' || plan === 'diamond' || plan === 'platinum' || plan === 'enterprise' || Number(u.subscriptionAmount || 0) > 0);
+          })
+          .map(u => {
+            const plan = String(u.subscriptionPlan || '').toLowerCase();
+            const amt = Number(u.subscriptionAmount) || (plan === 'diamond' ? 1499 : plan === 'gold' ? 499 : 0);
+            return {
+              id:              u.subscriptionGrantId || `sub_${u.id}`,
+              paymentId:       u.subscriptionPaymentId || u.subscriptionGrantId || `sub_${u.id}`,
+              tradeId:         plan ? `PLAN-${plan.toUpperCase()}` : null,
+              type:            'subscription',
+              status:          u.subscriptionStatus || 'subscribed',
+              amount:          amt,
+              platformFee:     0,
+              netSellerAmount: amt,
+              buyerId:         u.role === 'buyer' || u.role === 'both' ? (u.name || u.userId || u.id) : null,
+              sellerId:        u.role === 'seller' ? (u.name || u.userId || u.id) : null,
+              userRole:        u.role || 'user',
+              userName:        u.name || u.email || u.id,
+              subscriptionPlan: u.subscriptionPlan || 'Premium',
+              razorpayPaymentId: u.subscriptionPaymentId || u.razorpayPaymentId || null,
+              createdAt:       u.subscriptionStartAt || u.subscriptionStartDate || u.createdAt,
+            };
+          });
       } catch (subErr) {
         console.warn('[AdminPayments] Could not load subscription users:', subErr);
       }
@@ -189,12 +199,19 @@ export default function AdminPayments() {
     };
   }, []);
 
-  // Summary stats
-  const totalVolume    = payments.reduce((s, p) => s + (p.amount || 0), 0);
-  const totalEscrow    = payments.filter(p => p.status === 'held').reduce((s, p) => s + (p.amount || 0), 0);
-  const maturedEscrow  = payments.filter(p => p.status === 'held' && getEscrowHoldStatus(p).isMatured);
+  const isFailureStatus = (st) => {
+    const s = String(st || '').toLowerCase();
+    return s === 'failed' || s === 'cancelled' || s === 'declined' || s === 'payment_error';
+  };
+  const failedPayments = payments.filter(p => isFailureStatus(p.status));
+  const successfulPayments = payments.filter(p => !isFailureStatus(p.status));
+
+  // Summary stats (exclude failed/cancelled checkout attempts from revenue volume & platform fees)
+  const totalVolume    = successfulPayments.reduce((s, p) => s + (p.amount || 0), 0);
+  const totalEscrow    = successfulPayments.filter(p => p.status === 'held').reduce((s, p) => s + (p.amount || 0), 0);
+  const maturedEscrow  = successfulPayments.filter(p => p.status === 'held' && getEscrowHoldStatus(p).isMatured);
   const maturedEscrowTotal = maturedEscrow.reduce((s, p) => s + (p.amount || 0), 0);
-  const platformFees   = payments.reduce((s, p) => s + (p.platformFee || calculateFees(p.amount || 0).platformFee), 0);
+  const platformFees   = successfulPayments.reduce((s, p) => s + (p.platformFee || calculateFees(p.amount || 0).platformFee), 0);
 
   const handleRelease = async (payment) => {
     const hold = getEscrowHoldStatus(payment);
@@ -302,15 +319,16 @@ export default function AdminPayments() {
 
     if (!matchSearch) return false;
 
-    if (activeTab === 'escrow') return p.type === 'escrow' || p.status === 'held';
+    if (activeTab === 'escrow') return !isFailureStatus(p.status) && (p.type === 'escrow' || p.status === 'held');
     if (activeTab === 'matured') return p.status === 'held' && getEscrowHoldStatus(p).isMatured;
     if (activeTab === 'recharged')
-      return p.type === 'scan_credit' || p.type === 'subscription' || p.status === 'subscribed' ||
-             p.type === 'buyer_subscription' || p.type === 'seller_subscription';
+      return !isFailureStatus(p.status) && (p.type === 'scan_credit' || p.type === 'subscription' || p.status === 'subscribed' ||
+             p.type === 'buyer_subscription' || p.type === 'seller_subscription');
     if (activeTab === 'subscriptions')
-      // Both seller premium AND buyer plan subscriptions
-      return p.type === 'subscription' || p.status === 'subscribed' ||
-             p.type === 'buyer_subscription' || p.type === 'seller_subscription';
+      // Both seller premium AND buyer plan subscriptions (completed only)
+      return !isFailureStatus(p.status) && (p.type === 'subscription' || p.status === 'subscribed' ||
+             p.type === 'buyer_subscription' || p.type === 'seller_subscription');
+    if (activeTab === 'failed') return isFailureStatus(p.status);
     if (activeTab === 'refunds') return p.type === 'refund' || p.status === 'disputed' || p.status === 'refunded';
     if (activeTab === 'payouts') return p.type === 'payout' || p.status === 'released' || p.status === 'payout_sent';
     return true;
@@ -318,11 +336,15 @@ export default function AdminPayments() {
 
   const STATUS_BADGE = {
     initiated:   'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-400/10',
+    completed:   'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15',
     held:        'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-400/10',
     released:    'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-400/10',
     subscribed:  'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-400/10',
     refunded:    'text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-400/10',
     disputed:    'text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-400/10',
+    failed:      'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30',
+    cancelled:   'text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30',
+    declined:    'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30',
     payout_sent: 'text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-400/10',
   };
 
@@ -399,6 +421,7 @@ export default function AdminPayments() {
               { id: 'matured', label: `Eligible for Release (7+ Days)${maturedEscrow.length > 0 ? ` (${maturedEscrow.length})` : ''}` },
               { id: 'subscriptions', label: 'Subscriptions' },
               { id: 'recharged', label: 'Recharged' },
+              { id: 'failed', label: `Failed / Cancelled${failedPayments.length > 0 ? ` (${failedPayments.length})` : ''}` },
               { id: 'refunds', label: 'Refunds & Disputes' },
               { id: 'payouts', label: 'Seller Bank Payouts' },
             ].map(t => (
@@ -533,10 +556,17 @@ export default function AdminPayments() {
                               </div>
                             )
                           ) : (
-                            <span className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${STATUS_BADGE[p.status] || STATUS_BADGE.initiated}`}>
-                              <CheckCircle2 size={11} />
-                              {String(p.status || 'initiated').toUpperCase()}
-                            </span>
+                            <div className="flex flex-col items-end gap-1">
+                              <span className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${STATUS_BADGE[String(p.status || '').toLowerCase()] || STATUS_BADGE.initiated}`}>
+                                {isFailureStatus(p.status) ? <AlertCircle size={11} /> : <CheckCircle2 size={11} />}
+                                {String(p.status || 'initiated').toUpperCase()}
+                              </span>
+                              {p.failureReason && (
+                                <span className="text-[10px] font-semibold text-rose-500 max-w-[180px] truncate" title={p.failureReason}>
+                                  {p.failureReason}
+                                </span>
+                              )}
+                            </div>
                           )}
 
                           {p.status === 'held' && (

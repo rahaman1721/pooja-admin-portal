@@ -85,14 +85,6 @@ export default async function handler(req, res) {
           merchantUrls: {
             redirectUrl,
           },
-          paymentModeConfig: {
-            version: 'V2',
-            enabledPaymentModes: [
-              { type: 'UPI', flows: ['INTENT', 'COLLECT', 'QR'] },
-              { type: 'CARD' },
-              { type: 'NET_BANKING' },
-            ],
-          },
         },
       };
 

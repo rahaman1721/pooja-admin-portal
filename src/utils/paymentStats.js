@@ -18,11 +18,15 @@ export function extractLivePayments({ escrowPayments = [], notifications = [] } 
         parsed.planName ||
         parsed.razorpayPaymentId
       ) {
+        const st = String(parsed.status || 'completed').toLowerCase();
+        if (st === 'failed' || st === 'cancelled' || st === 'declined' || st === 'payment_error') continue;
+        const amt = Math.max(0, Number(parsed.amount || 0));
+        if (amt <= 0) continue;
         const id = String(parsed.paymentId || parsed.razorpayPaymentId || n.notificationId || n.id || '').trim();
         if (!id || byId.has(id)) continue;
         byId.set(id, {
           id,
-          amount: Math.max(0, Number(parsed.amount || 0)),
+          amount: amt,
           paymentType: pType || (parsed.subscriptionPlan ? 'subscription' : 'scan_credit'),
           subscriptionPlan: String(parsed.subscriptionPlan || parsed.planName || '').toLowerCase(),
           rechargeCategory: String(parsed.rechargeCategory || '').toLowerCase(),
@@ -36,12 +40,16 @@ export function extractLivePayments({ escrowPayments = [], notifications = [] } 
   }
 
   for (const p of escrowPayments || []) {
+    const st = String(p?.status || '').toLowerCase();
+    if (st === 'failed' || st === 'cancelled' || st === 'declined') continue;
     const id = String(p?.paymentId || p?.id || '').trim();
     if (!id || byId.has(id)) continue;
+    const amt = Math.max(0, Number(p?.amount || 0));
+    if (amt <= 0) continue;
     const pType = String(p?.paymentType || '').toLowerCase();
     byId.set(id, {
       id,
-      amount: Math.max(0, Number(p?.amount || 0)),
+      amount: amt,
       paymentType: pType || 'escrow',
       subscriptionPlan: String(p?.subscriptionPlan || '').toLowerCase(),
       rechargeCategory: String(p?.rechargeCategory || '').toLowerCase(),

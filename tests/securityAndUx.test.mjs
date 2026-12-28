@@ -170,3 +170,55 @@ test('Play Billing external transaction report endpoint requires auth and format
   assert.equal(packPayload.oneTimeTransaction?.externalTransactionToken, 'ext_tok_pack');
   assert.equal(packPayload.recurringTransaction, undefined);
 });
+
+test('extractLivePayments excludes failed, cancelled, and ₹0 demo entries from paid revenue stats', () => {
+  const paid = extractLivePayments({
+    notifications: [
+      {
+        id: 'n1',
+        message: JSON.stringify({
+          paymentId: 'TXN_PAID_1',
+          paymentType: 'subscription',
+          subscriptionPlan: 'diamond',
+          amount: 1499,
+          status: 'completed',
+        }),
+        createdAt: '2026-12-20T07:00:00Z',
+      },
+      {
+        id: 'n2',
+        message: JSON.stringify({
+          paymentId: 'TXN_CANCEL_1',
+          paymentType: 'subscription',
+          subscriptionPlan: 'diamond',
+          amount: 1499,
+          status: 'cancelled',
+          failureReason: 'Cancelled by user',
+        }),
+        createdAt: '2026-12-20T07:05:00Z',
+      },
+      {
+        id: 'n3',
+        message: JSON.stringify({
+          paymentId: 'TXN_DEMO_0',
+          paymentType: 'subscription',
+          subscriptionPlan: 'demo',
+          amount: 0,
+          status: 'completed',
+        }),
+        createdAt: '2026-12-20T07:06:00Z',
+      },
+    ],
+    escrowPayments: [
+      { id: 'esc_fail', amount: 5000, status: 'failed' },
+      { id: 'esc_ok', amount: 2500, status: 'held', createdAt: '2026-12-20T06:00:00Z' },
+    ],
+  });
+
+  assert.equal(paid.length, 2);
+  assert.deepEqual(
+    paid.map((p) => p.id),
+    ['TXN_PAID_1', 'esc_ok']
+  );
+  assert.equal(classifyPaymentBucket(paid[0]), 'diamond');
+});

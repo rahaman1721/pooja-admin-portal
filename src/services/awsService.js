@@ -4,7 +4,6 @@ import { uploadData, getUrl } from 'aws-amplify/storage';
 import outputs from '../../amplify_outputs.json';
 import { syncChatMessageToAWS, fetchChatMessagesFromAWS, fetchAllGlobalChatsFromAWS } from '../utils/awsSync';
 import { compressImage } from '../utils/imageCompressor';
-import { mockClientUsers, mockClientTrades, mockClientInspections } from '../data/mockClientData';
 
 // Configure AWS Amplify with live generated outputs
 try {
@@ -33,6 +32,7 @@ function normalizeNotificationType(rawType) {
   if (lower.includes('trade') || lower.includes('order') || lower.includes('offer')) return 'trade';
   return 'system';
 }
+
 // Keep awsClient for backward compat
 export const awsClient = generateClient();
 
@@ -103,16 +103,14 @@ export const awsService = {
     };
 
     try {
-      const res = await collectUsers(getAwsClient());
-      return res.length > 0 ? res : mockClientUsers;
+      return await collectUsers(getAwsClient());
     } catch (_err) {
       try {
         const guestClient = generateClient({ authMode: 'identityPool' });
-        const gRes = await collectUsers(guestClient);
-        return gRes.length > 0 ? gRes : mockClientUsers;
+        return await collectUsers(guestClient);
       } catch (guestErr) {
         console.error('Error fetching users from AWS (both authModes failed):', guestErr);
-        return mockClientUsers;
+        return [];
       }
     }
   },
@@ -142,11 +140,11 @@ export const awsService = {
     }
   },
 
-  async updateUserProfilePic(id, avatarUrl) {
+  async updateUserProfilePic(id, profilePicUrl) {
     try {
       const response = await getAwsClient().models.UserProfile.update({
         id,
-        avatarUrl,
+        profilePicUrl,
       });
       return response.data;
     } catch (err) {
@@ -171,11 +169,10 @@ export const awsService = {
         if (Array.isArray(res?.data)) all.push(...res.data);
         nextToken = res?.nextToken || null;
       } while (nextToken);
-      const sorted = all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-      return sorted.length > 0 ? sorted : mockClientTrades;
+      return all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
     } catch (err) {
       console.error('Error fetching trades:', err);
-      return mockClientTrades;
+      return [];
     }
   },
 
@@ -341,16 +338,14 @@ export const awsService = {
     };
 
     try {
-      const res = await collectAll(getAwsClient());
-      return res.length > 0 ? res : mockClientInspections;
+      return await collectAll(getAwsClient());
     } catch (_err) {
       try {
         const guestClient = generateClient({ authMode: 'identityPool' });
-        const gRes = await collectAll(guestClient);
-        return gRes.length > 0 ? gRes : mockClientInspections;
+        return await collectAll(guestClient);
       } catch (guestErr) {
         console.error('Error fetching inspections (both authModes failed):', guestErr);
-        return mockClientInspections;
+        return [];
       }
     }
   },
@@ -489,7 +484,7 @@ export const awsService = {
   // ─── USER MANAGEMENT (Approve / Block / Unblock) ─────────────
   async approveUser(id) {
     try {
-      const response = await getAwsClient().models.UserProfile.update({ id, isVerified: true, isActive: true, approvalStatus: 'approved' });
+      const response = await getAwsClient().models.UserProfile.update({ id, isVerified: true, isActive: true });
       return response.data;
     } catch (err) {
       console.error('Error approving user:', err);
@@ -499,7 +494,7 @@ export const awsService = {
 
   async rejectUser(id) {
     try {
-      const response = await getAwsClient().models.UserProfile.update({ id, isVerified: false, isActive: false, approvalStatus: 'rejected' });
+      const response = await getAwsClient().models.UserProfile.update({ id, isVerified: false, isActive: false });
       return response.data;
     } catch (err) {
       console.error('Error rejecting user:', err);
@@ -509,7 +504,7 @@ export const awsService = {
 
   async blockUser(id) {
     try {
-      const response = await getAwsClient().models.UserProfile.update({ id, isActive: false, isBlocked: true });
+      const response = await getAwsClient().models.UserProfile.update({ id, isActive: false });
       return response.data;
     } catch (err) {
       console.error('Error blocking user:', err);
@@ -519,7 +514,7 @@ export const awsService = {
 
   async unblockUser(id) {
     try {
-      const response = await getAwsClient().models.UserProfile.update({ id, isActive: true, isBlocked: false });
+      const response = await getAwsClient().models.UserProfile.update({ id, isActive: true });
       return response.data;
     } catch (err) {
       console.error('Error unblocking user:', err);
@@ -533,30 +528,48 @@ export const awsService = {
       // 1. Hard-delete the UserProfile from DynamoDB via Amplify
       await getAwsClient().models.UserProfile.delete({ id: userId });
 
+      const collectAll = async (model) => {
+        const rows = [];
+        let nextToken = null;
+        do {
+          const res = await model.list({ limit: 500, ...(nextToken ? { nextToken } : {}) });
+          if (Array.isArray(res?.data)) rows.push(...res.data);
+          nextToken = res?.nextToken || null;
+        } while (nextToken);
+        return rows;
+      };
+
       // 2. Cascade: remove all Trades belonging to this user
       try {
-        const tradeRes = await getAwsClient().models.Trade.list();
-        const userTrades = (tradeRes.data || []).filter(
+        const client = getAwsClient();
+        const allTrades = await collectAll(client.models.Trade);
+        const userTrades = allTrades.filter(
           t => t.buyerId === userId || t.sellerId === userId
         );
-        await Promise.all(userTrades.map(t => awsClient.models.Trade.delete({ id: t.id })));
+        await Promise.all(userTrades.map(t => client.models.Trade.delete({ id: t.id })));
       } catch (e) { console.warn('[deleteUser] Trade cascade error:', e); }
 
       // 3. Cascade: remove EscrowPayments
       try {
-        const escrowRes = await getAwsClient().models.EscrowPayment.list();
-        const userPayments = (escrowRes.data || []).filter(
+        const client = getAwsClient();
+        const allEscrow = await collectAll(client.models.EscrowPayment);
+        const userPayments = allEscrow.filter(
           p => p.buyerId === userId || p.sellerId === userId
         );
-        await Promise.all(userPayments.map(p => awsClient.models.EscrowPayment.delete({ id: p.id })));
+        await Promise.all(userPayments.map(p => client.models.EscrowPayment.delete({ id: p.id })));
       } catch (e) { console.warn('[deleteUser] EscrowPayment cascade error:', e); }
 
-      // 4. Cascade: remove SupportTickets raised by user
+      // 4. Cascade: remove SupportTickets & Inspections raised by user
       try {
-        const ticketRes = await getAwsClient().models.SupportTicket.list();
-        const userTickets = (ticketRes.data || []).filter(t => t.userId === userId);
-        await Promise.all(userTickets.map(t => awsClient.models.SupportTicket.delete({ id: t.id })));
-      } catch (e) { console.warn('[deleteUser] SupportTicket cascade error:', e); }
+        const client = getAwsClient();
+        const allTickets = await collectAll(client.models.SupportTicket);
+        const userTickets = allTickets.filter(t => t.userId === userId);
+        await Promise.all(userTickets.map(t => client.models.SupportTicket.delete({ id: t.id })));
+
+        const allInspections = await collectAll(client.models.Inspection);
+        const userInspections = allInspections.filter(i => i.buyerId === userId || i.inspectorId === userId);
+        await Promise.all(userInspections.map(i => client.models.Inspection.delete({ id: i.id })));
+      } catch (e) { console.warn('[deleteUser] SupportTicket/Inspection cascade error:', e); }
 
       // 5. Audit log entry
       await this.createNotification({
@@ -581,7 +594,11 @@ export const awsService = {
     try {
       // resolution: 'refund_buyer' | 'release_seller'
       const newStatus = resolution === 'refund_buyer' ? 'cancelled' : 'completed';
-      await getAwsClient().models.Trade.update({ id: tradeId, status: newStatus, adminNote: adminNote || '' });
+      await getAwsClient().models.Trade.update({
+        id: tradeId,
+        status: newStatus,
+        ...(adminNote ? { notes: adminNote } : {}),
+      });
       await this.createNotification({
         notificationId: `DISPUTE-${Date.now()}`,
         userId: 'system',
@@ -600,13 +617,20 @@ export const awsService = {
   },
 
   // ─── ESCROW REFUND ────────────────────────────────────────────
-  async markEscrowRefunded(id, razorpayRefundId) {
+  async markEscrowRefunded(id, refundRef) {
     try {
       const response = await getAwsClient().models.EscrowPayment.update({
         id,
         status: 'refunded',
-        razorpayRefundId: razorpayRefundId || null,
-        refundedAt: new Date().toISOString(),
+      });
+      await this.createNotification({
+        notificationId: `REFUND-${Date.now()}`,
+        userId: 'admin',
+        title: 'Escrow Refund Processed',
+        message: `Escrow ${id} refunded (Ref: ${refundRef || 'PhonePe'})`,
+        type: 'payment',
+        isRead: true,
+        createdAt: new Date().toISOString(),
       });
       return response.data;
     } catch (err) {
@@ -618,11 +642,24 @@ export const awsService = {
   // ─── SETTINGS ─────────────────────────────────────────────────
   async fetchSettings() {
     try {
-      const response = await getAwsClient().models.Notification.list();
-      // Settings stored as a special notification type 'admin_settings'
-      const settingsRecord = (response.data || []).find(n => n.type === 'admin_settings');
-      if (settingsRecord && settingsRecord.message) {
-        return JSON.parse(settingsRecord.message);
+      const client = getAwsClient();
+      const all = [];
+      let nextToken = null;
+      do {
+        const response = await client.models.Notification.list({
+          limit: 500,
+          ...(nextToken ? { nextToken } : {}),
+        });
+        if (Array.isArray(response?.data)) all.push(...response.data);
+        nextToken = response?.nextToken || null;
+      } while (nextToken);
+      const matches = all.filter(
+        n => String(n.notificationId || '').startsWith('SETTINGS-')
+      );
+      matches.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      const latest = matches[0];
+      if (latest && latest.message) {
+        return JSON.parse(latest.message);
       }
     } catch (err) {
       console.warn('Could not fetch settings from AWS:', err);

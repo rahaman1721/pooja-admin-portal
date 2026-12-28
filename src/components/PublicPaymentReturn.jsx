@@ -12,11 +12,14 @@ export default function PublicPaymentReturn() {
     if (!txnId) return;
     let active = true;
     fetch(`/api/phonepe/status/${encodeURIComponent(txnId)}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) return { state: r.status === 401 ? 'RETURNED' : 'FAILED' };
+        return r.json();
+      })
       .then((data) => {
         if (!active) return;
         const st = String(data?.state || '').toUpperCase();
-        setStatus(st || 'PENDING');
+        setStatus(st || 'RETURNED');
         if (data?.amountPaise) {
           setAmountRupees(Math.round(Number(data.amountPaise) / 100));
         }

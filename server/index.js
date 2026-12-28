@@ -1,14 +1,21 @@
-const express = require('express');
-const cors = require('cors');
-const path = require('path');
-const { mockScans, mockTrades, mockDisputes, mockUsers } = require('./data/mockData');
+import express from 'express';
+import cors from 'cors';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { requireCognitoAuth } from '../api/_authHelper.js';
+import { mockScans, mockTrades, mockDisputes, mockUsers } from './data/mockData.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
+app.disable('x-powered-by');
 const PORT = process.env.PORT || 5000;
 
-const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,https://pooja.globaltubingscomponents.com,https://pooja-admin-ten.vercel.app')
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,https://pooja.globaltubingscomponents.com,https://pooja-admin-portal.vercel.app')
   .split(',')
-  .map(s => s.trim())
+  .map((s) => s.trim())
   .filter(Boolean);
 
 app.use(cors({
@@ -17,72 +24,46 @@ app.use(cors({
     return callback(new Error('Origin not allowed by CORS'));
   },
 }));
-app.use(express.json());
+app.use(express.json({ limit: '64kb' }));
 
-// 1. HEALTH CHECK
-app.get('/api/health', (req, res) => {
+async function requireAdminMiddleware(req, res, next) {
+  const claims = await requireCognitoAuth(req, res, { requireAdmin: true });
+  if (!claims) return;
+  req.admin = claims;
+  next();
+}
+
+app.get('/api/health', (_req, res) => {
   res.json({
     status: 'online',
     service: 'Pooja Coconut Scan AI Admin Backend',
-    version: '2.0.0',
-    platform: 'Node.js Express Full-Stack API',
+    version: '2.1.0',
     uptimeSeconds: Math.floor(process.uptime()),
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
   });
 });
 
-// 2. AUTHENTICATION (Demo preview button or environment-configured credentials only; no hardcoded passwords)
-app.post('/api/auth/login', (req, res) => {
-  const { email, password, demo } = req.body || {};
-  const envEmail = process.env.ADMIN_DEMO_EMAIL;
-  const envPass = process.env.ADMIN_DEMO_PASSWORD;
-  const isEnvMatch = Boolean(envEmail && envPass && email === envEmail && password === envPass);
-
-  if (demo === true || isEnvMatch) {
-    return res.json({
-      success: true,
-      mode: demo === true ? 'demo' : 'env',
-      admin: {
-        id: 'ADM-001',
-        name: 'Obaidhur Rahaman (Admin)',
-        role: 'Super Administrator',
-        permissions: ['READ', 'WRITE', 'QUALITY_OVERRIDE', 'PAYOUT_DISBURSE', 'SETTINGS_MANAGE']
-      }
-    });
-  }
-  return res.status(401).json({ error: 'Invalid credentials. Use Quick Demo Access or configured Cognito authentication.' });
-});
-
-// 3. EXECUTIVE DASHBOARD STATS
-app.get('/api/dashboard/stats', (req, res) => {
+app.get('/api/dashboard/stats', requireAdminMiddleware, (_req, res) => {
   res.json({
-    todayScans: 1482,
-    todayVolumeQuintals: 428.5,
-    todayValueInr: 1842500,
-    qualityBreakdown: {
-      gradeA: { count: 1014, percent: 68.4, label: 'Grade A (Milling Copra · Premium)' },
-      gradeB: { count: 357, percent: 24.1, label: 'Grade B (Edible / Commercial Copra)' },
-      gradeC: { count: 111, percent: 7.5, label: 'Grade C (High Moisture / Defective)' }
-    },
-    escrowLockedInr: 4520000,
-    disbursedTodayInr: 1280000,
+    todayScans: 0,
+    todayVolumeQuintals: 0,
+    todayValueInr: 0,
     activeDisputesCount: mockDisputes.length,
-    activeFarmers: 247,
-    activeBuyers: 38
+    activeFarmers: 0,
+    activeBuyers: 0,
   });
 });
 
-// 4. SCAN REPORTS
-app.get('/api/scans', (req, res) => {
+app.get('/api/scans', requireAdminMiddleware, (req, res) => {
   const { grade, search } = req.query;
   let results = [...mockScans];
   if (grade) {
-    results = results.filter(s => s.aiGrade.toLowerCase().includes(grade.toLowerCase()));
+    results = results.filter((s) => s.aiGrade.toLowerCase().includes(String(grade).toLowerCase()));
   }
   if (search) {
-    const s = search.toLowerCase();
-    results = results.filter(item => 
-      item.id.toLowerCase().includes(s) || 
+    const s = String(search).toLowerCase();
+    results = results.filter((item) =>
+      item.id.toLowerCase().includes(s) ||
       item.farmerName.toLowerCase().includes(s) ||
       item.location.toLowerCase().includes(s)
     );
@@ -90,12 +71,11 @@ app.get('/api/scans', (req, res) => {
   res.json({ count: results.length, scans: results });
 });
 
-// 5. QUALITY OVERRIDE
-app.post('/api/quality/override', (req, res) => {
-  const { scanId, newGrade, overrideReason, inspectorNotes } = req.body;
-  const scan = mockScans.find(s => s.id === scanId);
+app.post('/api/quality/override', requireAdminMiddleware, (req, res) => {
+  const { scanId, newGrade, overrideReason, inspectorNotes } = req.body || {};
+  const scan = mockScans.find((s) => s.id === scanId);
   if (!scan) return res.status(404).json({ error: 'Scan ID not found' });
-  
+
   scan.previousGrade = scan.aiGrade;
   scan.aiGrade = newGrade;
   scan.status = 'MANUALLY_OVERRIDDEN';
@@ -103,33 +83,31 @@ app.post('/api/quality/override', (req, res) => {
     newGrade,
     overrideReason,
     inspectorNotes,
-    overriddenBy: 'Obaidhur Rahaman (Admin)',
-    overriddenAt: new Date().toISOString()
+    overriddenBy: req.admin.email || req.admin.sub,
+    overriddenAt: new Date().toISOString(),
   };
 
   res.json({
     success: true,
     message: `Batch ${scanId} grade adjusted to ${newGrade}`,
-    scan
+    scan,
   });
 });
 
-// 6. LIVE B2B TRADES & ORDERS
-app.get('/api/trade', (req, res) => {
+app.get('/api/trade', requireAdminMiddleware, (_req, res) => {
   res.json({ count: mockTrades.length, trades: mockTrades });
 });
 
-// 7. DISPUTES
-app.get('/api/disputes', (req, res) => {
+app.get('/api/disputes', requireAdminMiddleware, (_req, res) => {
   res.json({ count: mockDisputes.length, disputes: mockDisputes });
 });
 
-app.post('/api/disputes/:id/resolve', (req, res) => {
+app.post('/api/disputes/:id/resolve', requireAdminMiddleware, (req, res) => {
   const { id } = req.params;
-  const { resolutionAction, notes } = req.body;
-  const dispute = mockDisputes.find(d => d.id === id);
+  const { resolutionAction, notes } = req.body || {};
+  const dispute = mockDisputes.find((d) => d.id === id);
   if (!dispute) return res.status(404).json({ error: 'Dispute not found' });
-  
+
   dispute.status = 'RESOLVED';
   dispute.resolvedAt = new Date().toISOString();
   dispute.resolution = { action: resolutionAction, notes };
@@ -137,24 +115,21 @@ app.post('/api/disputes/:id/resolve', (req, res) => {
   res.json({ success: true, dispute });
 });
 
-// 8. USER DIRECTORY
-app.get('/api/users', (req, res) => {
+app.get('/api/users', requireAdminMiddleware, (_req, res) => {
   res.json({ count: mockUsers.length, users: mockUsers });
 });
 
-// 9. SERVE CLIENT IN PRODUCTION
 if (process.env.NODE_ENV === 'production') {
   app.use(express.static(path.join(__dirname, '../dist')));
-  app.get('*', (req, res) => {
+  app.get('*', (_req, res) => {
     res.sendFile(path.join(__dirname, '../dist/index.html'));
   });
 }
 
-// START SERVER
-if (require.main === module) {
+if (import.meta.url === `file://${process.argv[1]}`) {
   app.listen(PORT, () => {
     console.log(`[Pooja Admin API] Running on http://localhost:${PORT}`);
   });
 }
 
-module.exports = app;
+export default app;

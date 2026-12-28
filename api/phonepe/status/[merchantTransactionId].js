@@ -5,6 +5,7 @@ import {
   signPath,
   sendNotConfigured,
 } from '../../_phonepeHelper.js';
+import { requireCognitoAuth } from '../../_authHelper.js';
 
 export default async function handler(req, res) {
   if (handlePreflight(req, res)) return;
@@ -12,13 +13,16 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
+  const claims = await requireCognitoAuth(req, res);
+  if (!claims) return;
+
   const cfg = getPhonePeConfig();
   if (!cfg.configured) return sendNotConfigured(res);
 
   try {
     const txnId = String(req.query?.merchantTransactionId || '').trim();
-    if (!txnId) {
-      return res.status(400).json({ ok: false, error: 'Missing merchantTransactionId.' });
+    if (!/^[A-Za-z0-9_-]{3,80}$/.test(txnId)) {
+      return res.status(400).json({ ok: false, error: 'Invalid merchantTransactionId.' });
     }
 
     // ── PhonePe Standard Checkout v2 Status ──────────────────────────
@@ -48,7 +52,7 @@ export default async function handler(req, res) {
         transactionId: firstPayment?.transactionId || data?.orderId || txnId,
         paymentMode: firstPayment?.paymentMode || null,
         amountPaise: data?.amount ?? firstPayment?.amount ?? null,
-        message: data?.message || null,
+        message: ppRes.ok ? 'Status retrieved.' : (data?.code || 'Order lookup pending or unavailable.'),
       });
     }
 
@@ -76,7 +80,7 @@ export default async function handler(req, res) {
       transactionId: data?.data?.transactionId || txnId,
       amountPaise: data?.data?.amount || null,
     });
-  } catch (err) {
-    return res.status(500).json({ ok: false, error: err?.message || 'PhonePe status check error.' });
+  } catch {
+    return res.status(500).json({ ok: false, error: 'PhonePe status check error.' });
   }
 }

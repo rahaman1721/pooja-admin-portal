@@ -17,47 +17,46 @@ export function PublicPrivacyPolicy() {
           <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
             🌴
           </div>
-          <div>
-            <h1 className="text-2xl font-extrabold text-slate-900">Privacy Policy</h1>
-            <p className="text-xs text-slate-500">Pooja Coconut Scan AI · Effective Date: October 15, 2026</p>
-          </div>
-        </div>
-
-        <div className="prose prose-slate max-w-none text-sm leading-relaxed space-y-6 text-slate-700">
-          <div className="bg-emerald-50 border-l-4 border-emerald-600 p-4 rounded-r-xl">
-            <p className="text-xs font-semibold text-emerald-900 m-0">
-              Compliant with the Digital Personal Data Protection (DPDP) Act, 2023 (India) and Google Play Store Developer Policies.
-            </p>
+            <div>
+              <h1 className="text-2xl font-extrabold text-slate-900">Privacy Policy</h1>
+              <p className="text-xs text-slate-500">Pooja Coconut Scan AI · Effective Date: December 16, 2026</p>
+            </div>
           </div>
 
-          <section>
-            <h2 className="text-base font-bold text-slate-900 mb-2">1. Introduction</h2>
-            <p>
-              Pooja Coconut Scan AI ("we", "us", or "our") provides an AI-powered agricultural grading, marketplace, and 7-day escrow trading platform for mature coconut farmers, aggregators, and wholesale buyers. We are committed to safeguarding your personal data and respecting your privacy rights.
-            </p>
-          </section>
+          <div className="prose prose-slate max-w-none text-sm leading-relaxed space-y-6 text-slate-700">
+            <div className="bg-emerald-50 border-l-4 border-emerald-600 p-4 rounded-r-xl">
+              <p className="text-xs font-semibold text-emerald-900 m-0">
+                Aligned with the Digital Personal Data Protection (DPDP) Act, 2023 (India), Google Play Developer Policies, and Apple App Review Guidelines.
+              </p>
+            </div>
 
-          <section>
-            <h2 className="text-base font-bold text-slate-900 mb-2">2. Information We Collect</h2>
-            <ul className="list-disc pl-5 space-y-1">
-              <li><strong>Profile Information:</strong> Full name, phone number, role (Farmer, Trader, Buyer), grove location, and company details.</li>
-              <li><strong>Inspection Media:</strong> Photos, acoustic resonance audio tap recordings, and crack detection video frames captured during coconut grading.</li>
-              <li><strong>Trade & Logistics Data:</strong> Mandi weighbridge gross/tare receipts, vehicle numbers, driver contacts, and order quantities.</li>
-              <li><strong>Financial Information:</strong> Bank account numbers and IFSC codes provided exclusively for automated escrow payout disbursements via authorized RBI-licensed gateways.</li>
-              <li><strong>Device & Permissions:</strong> Camera (batch scanning), Microphone (audio tap resonance), Location (farm/mandi coordinate tagging), and Push Notifications.</li>
-            </ul>
-          </section>
+            <section>
+              <h2 className="text-base font-bold text-slate-900 mb-2">1. Introduction</h2>
+              <p>
+                Pooja Coconut Scan AI (&quot;we&quot;, &quot;us&quot;, or &quot;our&quot;), operated by Global Tubings Components, provides an AI-powered coconut quality grading application (Photo, 360° Video, and Tap Audio inspection), downloadable PDF certificates, and scan plan access. B2B Marketplace trading and escrow features are currently marked Coming Soon and locked until a future release.
+              </p>
+            </section>
 
-          <section>
-            <h2 className="text-base font-bold text-slate-900 mb-2">3. Purpose of Data Processing</h2>
-            <p>We process your data strictly to:</p>
-            <ul className="list-disc pl-5 space-y-1">
-              <li>Execute on-device AI quality grading for mature coconuts.</li>
-              <li>Enforce the mandatory 7-day escrow settlement holding period and arbitrate disputes.</li>
-              <li>Coordinate lorry dispatch verification with certified mandi weighbridge slips.</li>
-              <li>Prevent marketplace fraud and comply with statutory tax and accounting standards.</li>
-            </ul>
-          </section>
+            <section>
+              <h2 className="text-base font-bold text-slate-900 mb-2">2. Information We Collect</h2>
+              <ul className="list-disc pl-5 space-y-1">
+                <li><strong>Account &amp; Profile Information:</strong> Email address (verified via AWS Cognito Email OTP), full name, mandatory mobile number (bound 1:1 per account), role (Buyer, Seller, Both, or Guest), city/location tag, and optional business/GST details.</li>
+                <li><strong>Inspection Media &amp; Reports:</strong> Coconut inspection photos, 6-second rotation videos, acoustic tap audio clips, AI grading scores, and PDF report exports uploaded to encrypted cloud storage via short-lived signed access links.</li>
+                <li><strong>Scan Plan &amp; Payment References:</strong> PhonePe Business UPI transaction IDs and plan validity records for Recharge Packs, Gold, and Diamond plans (we never store UPI PINs, card numbers, or net-banking passwords).</li>
+                <li><strong>Device Permissions:</strong> Camera (photo &amp; 360° video scan), Microphone (tap sound resonance scan), Location (farm/city coordinate labeling), and Filesystem/Share (PDF report saving).</li>
+              </ul>
+            </section>
+
+            <section>
+              <h2 className="text-base font-bold text-slate-900 mb-2">3. Purpose of Data Processing &amp; Zero Data Sale</h2>
+              <p>We process your data strictly to:</p>
+              <ul className="list-disc pl-5 space-y-1">
+                <li>Execute on-device TensorFlow Lite &amp; acoustic AI quality grading (including No Coconut Detected 0% safeguards) and preserve audit history across sessions.</li>
+                <li>Enforce account security and single-device session limits (1 active device for Demo/Gold; 2 concurrent devices for Diamond).</li>
+                <li>Manage scan quota billing, invoices, and customer support tickets.</li>
+                <li>Prevent unauthorized multi-account abuse and comply with applicable Indian tax and accounting rules. We never sell personal data to third parties or ad networks.</li>
+              </ul>
+            </section>
 
           <section>
             <h2 className="text-base font-bold text-slate-900 mb-2">3B. Scan Categories, Validity &amp; Recharge Terms</h2>
@@ -114,33 +113,37 @@ export function PublicTermsOfService() {
             📜
           </div>
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-900">Terms of Service</h1>
-            <p className="text-xs text-slate-500">Pooja Coconut Scan AI · Effective Date: October 15, 2026</p>
+            <h1 className="text-2xl font-extrabold text-slate-900">Terms of Service &amp; EULA</h1>
+            <p className="text-xs text-slate-500">Pooja Coconut Scan AI · Effective Date: December 16, 2026</p>
           </div>
         </div>
 
         <div className="prose prose-slate max-w-none text-sm leading-relaxed space-y-6 text-slate-700">
           <section>
-            <h2 className="text-base font-bold text-slate-900 mb-2">1. 7-Day Escrow Holding Period</h2>
+            <h2 className="text-base font-bold text-slate-900 mb-2">1. End User License &amp; Authorized Use</h2>
             <p>
-              All marketplace trades require order funds to be locked in escrow. Funds are held for a mandatory <strong>7-calendar-day holding window</strong> starting upon delivery, during which the buyer has the right to verify coconut weight, count, and internal quality against the AI inspection certificate.
-            </p>
-            <p className="mt-2">
-              If no dispute is lodged before the expiration of the 7-day period, funds mature automatically and are disbursed to the seller's registered bank account less the standard platform facilitation fee.
+              Global Tubings Components grants you a personal, revocable, non-transferable license to use the Pooja Coconut Scan AI mobile and web application solely for legitimate coconut quality inspection. You must be at least 18 years old and must not reverse-engineer AI models, manipulate camera/audio inputs, or abuse scan quota systems.
             </p>
           </section>
 
           <section>
-            <h2 className="text-base font-bold text-slate-900 mb-2">2. Mandi Weighbridge Verification</h2>
+            <h2 className="text-base font-bold text-slate-900 mb-2">2. AI Quality Inspection Scope</h2>
             <p>
-              To protect sellers against fraudulent shortage claims, all dispatching sellers must upload a certified Mandi Weighbridge Gross & Tare weight receipt and truck registration photo in the Dispatch Portal prior to shipment departure.
+              Quality scores, Grade A/B/C/REJECT labels, and 0% &quot;No Coconut Detected&quot; safeguards assist grading decisions using on-device computer vision and acoustic tap analysis. They are informational grading aids and do not serve as a statutory warranty on bulk agricultural lots.
             </p>
           </section>
 
           <section>
-            <h2 className="text-base font-bold text-slate-900 mb-2">3. Dispute Resolution & Arbitration</h2>
+            <h2 className="text-base font-bold text-slate-900 mb-2">3. Scan Plans, Single-Device Limits &amp; Payments</h2>
             <p>
-              In the event of a dispute, escrow funds are instantly frozen. The Pooja Scans Quality Arbitration Desk reviews AI inspection records, weighbridge slips, and buyer photo proof to determine fair settlement or refund within 48 business hours.
+              Demo accounts receive 25 free scans (1 device). Paid packs (₹0.59 per 2 scans, 4-day validity, PhonePe minimum ₹1.18), Gold Plan (₹499 / 4,000 scans / 4 months, 1 active device), and Diamond Plan (₹1,499 / 15,000 scans / 8 months, 2 concurrent devices) are processed via PhonePe Business UPI. Logging into a new device beyond your plan limit automatically signs out prior sessions.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-base font-bold text-slate-900 mb-2">4. Upcoming Marketplace &amp; Escrow Notice</h2>
+            <p>
+              Marketplace listings, buyer-seller negotiation chat, and 7-day escrow settlement workflows remain locked under <em>Coming Soon</em> in the current release and will only take effect when Marketplace trading is explicitly unlocked and announced.
             </p>
           </section>
         </div>

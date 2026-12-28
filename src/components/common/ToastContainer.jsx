@@ -1,7 +1,7 @@
 import { useToast } from '../../context/toastContextValue';
 
 export default function ToastContainer() {
-  const { toasts, removeToast } = useToast();
+  const { toasts, dismiss } = useToast();
 
   if (!toasts || toasts.length === 0) return null;
 
@@ -13,7 +13,7 @@ export default function ToastContainer() {
       {toasts.map((t) => (
         <div
           key={t.id}
-          onClick={() => removeToast(t.id)}
+          onClick={() => dismiss?.(t.id)}
           style={{
             padding: '12px 20px',
             borderRadius: '14px',
@@ -23,7 +23,7 @@ export default function ToastContainer() {
             cursor: 'pointer',
             boxShadow: '0 4px 24px rgba(0,0,0,0.18)',
             background:
-              t.type === 'success' ? '#16a34a'
+              t.type === 'success' || t.type === 'order' ? '#16a34a'
               : t.type === 'error'   ? '#dc2626'
               : t.type === 'warning' ? '#d97706'
               : '#374151',
@@ -31,7 +31,8 @@ export default function ToastContainer() {
             maxWidth: '360px',
           }}
         >
-          {t.message}
+          {t.title || t.message}
+          {t.body ? `: ${t.body}` : ''}
         </div>
       ))}
     </div>

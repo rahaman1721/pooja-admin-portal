@@ -4,6 +4,7 @@ import UserDetailModal from './UserDetailModal';
 import { awsService } from '../services/awsService';
 import { useToast } from '../context/toastContextValue';
 import AwsIcon from './common/AwsIcon';
+import { formatDisplayCity, isCoordinateString, resolveCityNameAsync } from '../utils/locationFormat';
 
 const AVATAR_COLORS = ['bg-indigo-600', 'bg-purple-600', 'bg-emerald-600', 'bg-amber-500', 'bg-rose-600', 'bg-pink-600'];
 
@@ -77,7 +78,8 @@ export default function UsersTable() {
             tier: String(u.subscriptionPlan || '').toLowerCase() === 'diamond' ? 'Diamond' : String(u.subscriptionPlan || '').toLowerCase() === 'gold' ? 'Gold' : 'Demo',
             email: u.email || '',
             phone: u.phone || '',
-            location: u.location ? u.location.toUpperCase() : 'LOCATION PENDING',
+            location: u.location ? formatDisplayCity(u.location).toUpperCase() : 'LOCATION PENDING',
+            rawLocation: u.location || '',
             title: isGuestUser ? 'GUEST' : (u.role || 'USER').toUpperCase(),
             isGuest: isGuestUser,
             coords: userCoords,
@@ -95,6 +97,13 @@ export default function UsersTable() {
         });
         setUsers(formatted);
         setBlockedIds(blocked);
+        // Resolve any coordinate-formatted locations to live Nominatim city names asynchronously
+        formatted.filter((f) => isCoordinateString(f.rawLocation)).slice(0, 10).forEach(async (item) => {
+          const cityLabel = await resolveCityNameAsync(item.rawLocation);
+          if (cityLabel && !isCoordinateString(cityLabel)) {
+            setUsers((prev) => prev.map((u) => (u.id === item.id ? { ...u, location: cityLabel.toUpperCase() } : u)));
+          }
+        });
       } else {
         setUsers([]);
         setBlockedIds([]);

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Shield, Clock, Globe, Mail, Lock, RefreshCw, Trash2, FileText, Save, CheckCircle } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/toastContextValue';
@@ -8,7 +8,7 @@ const SETTINGS_KEY = 'ps_admin_settings';
 
 const DEFAULT_SETTINGS = {
   platformName: 'Pooja Coconut Scan AI',
-  adminEmail: '',
+  adminEmail: 'admin@poojascans.com',
   currency: 'INR (₹)',
   privacyModel: 'Edge AI — On-device',
   otpExpiry: '5',
@@ -30,7 +30,7 @@ export default function AdminSettings() {
     return ts ? new Date(ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : null;
   });
 
-  // Load persisted settings from localStorage (or defaults)
+  // Load persisted settings from localStorage (or defaults), then hydrate latest from AWS DynamoDB
   const [settings, setSettings] = useState(() => {
     try {
       const saved = localStorage.getItem(SETTINGS_KEY);
@@ -39,6 +39,21 @@ export default function AdminSettings() {
       return DEFAULT_SETTINGS;
     }
   });
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const remote = await awsService.fetchSettings?.();
+        if (active && remote && typeof remote === 'object') {
+          const merged = { ...DEFAULT_SETTINGS, ...remote };
+          setSettings(merged);
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+        }
+      } catch { /* stay on local cache */ }
+    })();
+    return () => { active = false; };
+  }, []);
 
   const handleChange = (key, value) => {
     setSettings(prev => ({ ...prev, [key]: value }));
@@ -150,7 +165,11 @@ export default function AdminSettings() {
                       <Icon size={18} />
                     </div>
                     {type === 'toggle' && (
-                      <button 
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={Boolean(settings[id])}
+                        aria-label={label}
                         onClick={() => handleChange(id, !settings[id])}
                         className={`w-10 h-6 rounded-full transition-colors flex items-center px-1 ${settings[id] ? 'bg-indigo-500' : 'bg-slate-300 dark:bg-white/10'}`}
                       >

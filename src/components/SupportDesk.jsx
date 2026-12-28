@@ -3,6 +3,7 @@ import SupportTicketList from './SupportTicketList';
 import SupportChatPanel from './SupportChatPanel';
 import { useToast } from '../context/toastContextValue';
 import { awsService } from '../services/awsService';
+import AwsIcon from './common/AwsIcon';
 import { RefreshCw } from 'lucide-react';
 
 export default function SupportDesk() {
@@ -21,18 +22,27 @@ export default function SupportDesk() {
       let merged = [];
 
       if (liveTickets && liveTickets.length > 0) {
-        const formatted = liveTickets.map((t, i) => ({
-          id:      t.id || `TKT-${600 + i}`,
-          user:    t.userName || t.userId || 'Unknown User',
-          role:    t.userRole || 'User',
-          subject: t.subject || t.issue || 'Support Request',
-          status:  t.status || 'Open',
-          time:    t.createdAt ? new Date(t.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : 'Recent',
-          unread:  t.unread || 0,
-          chat: t.messages
+        const formatted = liveTickets.map((t, i) => {
+          const st = String(t.status || 'open').toLowerCase();
+          const msgs = t.messages
             ? (typeof t.messages === 'string' ? JSON.parse(t.messages) : t.messages)
-            : [{ from: 'user', text: t.subject || t.description || 'Support needed', time: 'Recent' }],
-        }));
+            : [{ from: 'user', text: t.description || t.subject || 'Support needed', time: 'Recent' }];
+          if (t.adminResponse && !t.messages) {
+            msgs.push({ from: 'admin', text: t.adminResponse, time: t.updatedAt ? new Date(t.updatedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : 'Admin' });
+          }
+          return {
+            id:      t.id || `TKT-${600 + i}`,
+            awsId:   t.id || null,
+            user:    t.userName || t.userId || 'Unknown User',
+            role:    t.userRole || 'User',
+            subject: t.subject || t.issue || 'Support Request',
+            status:  st === 'resolved' ? 'Resolved' : st === 'closed' ? 'Resolved' : st === 'in_progress' ? 'In Progress' : 'Open',
+            rawStatus: st,
+            time:    t.createdAt ? new Date(t.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : 'Recent',
+            unread:  t.unread || 0,
+            chat:    msgs,
+          };
+        });
         merged = [...localBugs, ...formatted];
       } else {
         merged = [...localBugs];
@@ -76,35 +86,59 @@ export default function SupportDesk() {
   }, []);
 
   const selected   = tickets.find(t => t.id === selectedId);
-  const isResolved = selected?.status === 'Resolved';
+  const isResolved = String(selected?.status || '').toLowerCase() === 'resolved';
 
-  const toggleStatus = () => {
-    if (!selectedId) return;
+  const toggleStatus = async () => {
+    if (!selectedId || !selected) return;
     const now       = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     const newStatus = isResolved ? 'Open' : 'Resolved';
+    const dbStatus  = isResolved ? 'open' : 'resolved';
     const sysMsg    = isResolved ? 'Ticket reopened by admin.' : 'Ticket marked as Resolved by admin.';
 
-    setTickets(prev => prev.map(t => t.id === selectedId ? { ...t, status: newStatus } : t));
+    if (selected.awsId) {
+      try {
+        await awsService.updateSupportTicketStatus(selected.awsId, dbStatus, undefined, undefined);
+      } catch (err) {
+        console.error('[SupportDesk] AWS status update failed:', err);
+        addToast('error', 'Update Failed', 'Could not persist status change to AWS DynamoDB.');
+        return;
+      }
+    }
+
+    setTickets(prev => prev.map(t => t.id === selectedId ? { ...t, status: newStatus, rawStatus: dbStatus } : t));
     setChats(prev => ({ ...prev, [selectedId]: [...(prev[selectedId] || []), { from: 'system', text: sysMsg, time: now }] }));
-    addToast(newStatus === 'Resolved' ? 'order' : 'system', 'Ticket Status Updated', sysMsg);
+    addToast(newStatus === 'Resolved' ? 'success' : 'warning', 'Ticket Status Updated', sysMsg);
   };
 
-  const sendReply = () => {
-    if (!reply.trim() || isResolved || !selectedId) return;
-    const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    setChats(prev => ({ ...prev, [selectedId]: [...(prev[selectedId] || []), { from: 'admin', text: reply.trim(), time: now }] }));
+  const sendReply = async () => {
+    if (!reply.trim() || isResolved || !selectedId || !selected) return;
+    const text = reply.trim();
+    const now  = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     setReply('');
+    if (selected.awsId) {
+      try {
+        await awsService.updateSupportTicketStatus(selected.awsId, 'in_progress', text, undefined);
+      } catch (err) {
+        console.error('[SupportDesk] AWS reply failed:', err);
+        addToast('error', 'Reply Failed', 'Could not save response to AWS DynamoDB.');
+        setReply(text);
+        return;
+      }
+    }
+    setChats(prev => ({ ...prev, [selectedId]: [...(prev[selectedId] || []), { from: 'admin', text, time: now }] }));
+    addToast('success', 'Reply Sent', 'Response saved to AWS Support Desk.');
   };
 
   return (
     <div className="flex flex-col h-full bg-transparent overflow-hidden">
       {/* Header with refresh */}
-      <div className="flex items-center justify-between px-8 pt-6 pb-4">
+      <div className="flex items-center justify-between px-4 sm:px-8 pt-6 pb-4">
         <div>
           <h2 className="text-slate-900 dark:text-white font-black text-2xl tracking-tighter flex items-center gap-3">
             Support Desk
-            <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30">
-              AWS Live
+            <span className="inline-flex items-center gap-2 text-[11px] leading-none tracking-wide px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30 whitespace-nowrap">
+              <AwsIcon className="w-5 h-3.5 translate-y-[0.5px]" />
+              <span>AWS Live</span>
             </span>
           </h2>
           <p className="text-slate-600 dark:text-zinc-400 text-sm mt-1 font-bold">
@@ -122,7 +156,7 @@ export default function SupportDesk() {
       </div>
 
       {/* Main layout */}
-      <div className="flex flex-1 gap-8 px-8 pb-8 overflow-hidden">
+      <div className="flex flex-col lg:flex-row flex-1 gap-4 lg:gap-8 px-4 sm:px-8 pb-6 overflow-y-auto lg:overflow-hidden">
         {loading ? (
           <div className="flex-1 flex items-center justify-center">
             <div className="text-center">

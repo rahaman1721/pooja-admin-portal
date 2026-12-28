@@ -3,6 +3,8 @@ import { Search, Shield, ShieldOff, Eye, RefreshCw, MapPin, Mail, Phone } from '
 import { awsService } from '../services/awsService';
 import { useToast } from '../context/toastContextValue';
 import UserDetailModal from './UserDetailModal';
+import AwsIcon from './common/AwsIcon';
+import { formatDisplayCity, isCoordinateString, resolveCityNameAsync } from '../utils/locationFormat';
 
 const AVATAR_COLORS = ['bg-indigo-600','bg-purple-600','bg-emerald-600','bg-amber-500','bg-rose-600','bg-pink-600','bg-cyan-600','bg-orange-500'];
 const ROLE_TABS = ['ALL','BUYER','SELLER','BOTH','GUEST'];
@@ -38,22 +40,25 @@ export default function UserDirectory() {
         awsService.fetchInspections().catch(() => []),
       ]);
       const seenUserIds = new Set();
+      const seenEmails = new Set();
       const mapped = [];
       (data || []).forEach((u, i) => {
         const uid = u.userId || u.id || `USR-${1001 + i}`;
-        if (seenUserIds.has(uid)) return;
-        seenUserIds.add(uid);
         const rawRole = String(u.role || '').toLowerCase();
         const isGuestUser =
           rawRole === 'guest' ||
           String(u.email || '').endsWith('@poojascans.guest') ||
           String(uid).startsWith('GST-') ||
           String(uid).startsWith('GUEST-');
+        const emailKey = !isGuestUser && u.email ? String(u.email).trim().toLowerCase() : null;
+        if (seenUserIds.has(uid) || (emailKey && seenEmails.has(emailKey))) return;
+        seenUserIds.add(uid);
+        if (emailKey) seenEmails.add(emailKey);
         const userScans = (inspections || []).filter(
-          (ins) => ins.sellerId === uid || ins.buyerId === uid || ins.sellerId === u.id
+          (ins) => ins.sellerId === uid || ins.buyerId === uid || ins.inspectorId === uid || ins.sellerId === u.id
         );
         const avgScore = userScans.length > 0
-          ? Math.round(userScans.reduce((acc, s) => acc + (Number(s.qualityScore) || 0), 0) / userScans.length)
+          ? Math.round(userScans.reduce((acc, s) => acc + (Number(s.aiGradeScore ?? s.qualityScore) || 0), 0) / userScans.length)
           : null;
         const isPlaceholderLoc = (val) => !val || /^(location pending|gps pending|tamil nadu, india|pollachi, tamil nadu)$/i.test(String(val).trim());
         const scanLoc = userScans
@@ -73,7 +78,8 @@ export default function UserDirectory() {
           title: isGuestUser ? 'Guest' : (rawRole === 'both' ? 'Buyer & Seller' : rawRole === 'seller' ? 'Seller' : 'Buyer'),
           businessName: u.businessName || '',
           gstNumber: u.gstNumber || '',
-          location: rawLoc,
+          location: formatDisplayCity(rawLoc),
+          rawLocation: rawLoc,
           coords: parsedCoords,
           totalScans: userScans.length,
           totalBatches: u.totalTrades || 0,
@@ -90,6 +96,12 @@ export default function UserDirectory() {
         });
       });
       setUsers(mapped);
+      mapped.filter((m) => isCoordinateString(m.rawLocation)).slice(0, 12).forEach(async (item) => {
+        const cityLabel = await resolveCityNameAsync(item.rawLocation);
+        if (cityLabel && !isCoordinateString(cityLabel)) {
+          setUsers((prev) => prev.map((u) => (u.id === item.id ? { ...u, location: cityLabel } : u)));
+        }
+      });
     } catch(e) {
       console.warn(e);
       addToast('error', 'Failed to load users');
@@ -123,6 +135,7 @@ export default function UserDirectory() {
     { label: 'Total Users', value: users.length, color: 'text-indigo-600 dark:text-indigo-400' },
     { label: 'Buyers', value: users.filter(u=>u.role==='BUYER').length, color: 'text-blue-600 dark:text-blue-400' },
     { label: 'Sellers', value: users.filter(u=>u.role==='SELLER').length, color: 'text-emerald-600 dark:text-emerald-400' },
+    { label: 'Both', value: users.filter(u=>u.role==='BOTH').length, color: 'text-purple-600 dark:text-purple-400' },
     { label: 'Guests', value: users.filter(u=>u.role==='GUEST').length, color: 'text-orange-600 dark:text-orange-400' },
     { label: 'Blocked', value: users.filter(u=>u.isBlocked).length, color: 'text-red-600 dark:text-red-400' },
   ];
@@ -154,7 +167,10 @@ export default function UserDirectory() {
         <div>
           <h2 className="text-slate-900 dark:text-white font-black text-3xl tracking-tighter flex items-center gap-3">
             User Directory
-            <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30">AWS Live</span>
+            <span className="inline-flex items-center gap-2 text-[11px] leading-none tracking-wide px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30 whitespace-nowrap">
+              <AwsIcon className="w-5 h-3.5 translate-y-[0.5px]" />
+              <span>AWS Live</span>
+            </span>
           </h2>
           <p className="text-slate-400 dark:text-zinc-500 text-sm mt-2 font-semibold">{loading ? 'Loading…' : `${users.length} registered participants`}</p>
         </div>
@@ -164,7 +180,7 @@ export default function UserDirectory() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {stats.map(s => (
           <div key={s.label} className="bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-white/5 rounded-2xl p-5 shadow-sm">
             <p className="text-slate-400 dark:text-zinc-500 text-xs font-bold uppercase tracking-widest mb-2">{s.label}</p>

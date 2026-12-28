@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '../context/toastContextValue';
 import { awsService, awsClient } from '../services/awsService';
+import { formatDisplayCity } from '../utils/locationFormat';
 
 const GRADES = ['A+', 'A', 'B', 'C', 'REJECT'];
 
@@ -63,7 +64,7 @@ const mapInspection = (insp) => {
     batchId:        insp.inspectionId || insp.batchId || insp.id?.slice(0, 10)?.toUpperCase() || 'BATCH-???',
     seller:         meta.userName || insp.sellerName || insp.inspectorId || insp.buyerId || 'App User',
     phone:          meta.phone || '—',
-    location:       meta.location && meta.location !== 'Pollachi, Tamil Nadu' ? meta.location : (meta.location || 'Location Pending'),
+    location:       formatDisplayCity(meta.location && meta.location !== 'Pollachi, Tamil Nadu' ? meta.location : (meta.location || 'Location Pending')),
     batchName:      meta.batchName || 'Standard Quality Scan',
     dateLabel:      insp.createdAt
       ? new Date(insp.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -112,7 +113,9 @@ function GradeResultCell({ grade, score, isAdminOverride = false, showOverrideIc
         {score}%
       </span>
       {showOverrideIcon && (
-        <ShieldAlert size={13} className="text-indigo-500 flex-shrink-0" title="Manually Overridden" />
+        <span title="Manually Overridden" aria-label="Manually Overridden" className="inline-flex flex-shrink-0">
+          <ShieldAlert size={13} className="text-indigo-500" />
+        </span>
       )}
     </div>
   );
@@ -355,7 +358,7 @@ export default function AdminQualityOverride() {
       || r.location.toLowerCase().includes(q);
     const matchesTab =
       filterTab === 'all' ? true
-      : filterTab === 'rejected' ? (r.aiGrade === 'REJECT' || r.aiScore < 60 || r.noCoconut)
+      : filterTab === 'rejected' ? (r.aiGrade === 'REJECT' || r.aiScore < 40 || r.noCoconut)
       : r.manualOverride;
     return matchesSearch && matchesTab;
   });
@@ -615,7 +618,12 @@ export default function AdminQualityOverride() {
                       className={`hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer ${isSelected ? 'bg-indigo-50/50 dark:bg-indigo-500/5' : ''}`}
                     >
                       <td className="px-4 py-4 align-middle" onClick={(e) => e.stopPropagation()}>
-                        <button type="button" onClick={() => toggleSelect(r.id)} className="text-slate-300 hover:text-indigo-500 transition-colors">
+                        <button
+                          type="button"
+                          onClick={() => toggleSelect(r.id)}
+                          aria-label={isSelected ? `Deselect ${r.batchId}` : `Select ${r.batchId}`}
+                          className="text-slate-300 hover:text-indigo-500 transition-colors"
+                        >
                           {isSelected ? <CheckSquare size={16} className="text-indigo-500" /> : <Square size={16} />}
                         </button>
                       </td>

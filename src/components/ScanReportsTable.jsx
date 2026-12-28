@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
-import { Download, Search, Eye, X, RefreshCw, Play, Volume2, Camera, MapPin, User, Phone, FileText, ZoomIn, ExternalLink } from 'lucide-react';
+import { Fragment, useState, useEffect } from 'react';
+import { Download, Search, Eye, X, RefreshCw, Play, Volume2, Camera, MapPin, User, Phone, FileText, ZoomIn, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
 import { useToast } from '../context/toastContextValue';
 import { generateScanPDF } from '../utils/PDFGenerator';
 import { awsService } from '../services/awsService';
+import { formatDisplayCity, isCoordinateString, resolveCityNameAsync } from '../utils/locationFormat';
 
 function ScoreBadge({ score, noCoconut = false }) {
   if (noCoconut) {
@@ -128,6 +129,7 @@ export default function ScanReportsTable() {
   const [query, setQuery]               = useState('');
   const [modalityFilter, setModalityFilter] = useState('all');
   const [reportsData, setReportsData]   = useState([]);
+  const [expandedRowId, setExpandedRowId] = useState(null);
   const [previewData, setPreviewData]   = useState(null);
   const [lightboxUrl, setLightboxUrl]   = useState(null);
   const [mediaUrls, setMediaUrls]       = useState({ photos: [], video: null, audio: null, loading: false, videoError: false });
@@ -147,16 +149,20 @@ export default function ScanReportsTable() {
         const noCoconut = overridden
           ? false
           : (notes.error === 'NO_COCONUT_DETECTED' || ins.aiGradeLabel === 'No Coconut Detected' || (score === 0 && Number(ins.defectPercentage) === 0));
+        const rawLoc = notes.location && notes.location !== 'Pollachi, Tamil Nadu'
+          ? notes.location
+          : (notes.location || 'Location Pending');
+        const cityLoc = formatDisplayCity(rawLoc);
         return {
           id: ins.inspectionId || ins.id || `REP-${2000 + i}`,
           date: ins.createdAt
             ? new Date(ins.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
             : 'Recent',
+          createdTs: ins.createdAt ? new Date(ins.createdAt).getTime() : 0,
           userId: notes.userId || ins.buyerId || 'USR-?',
           userName: notes.userName || 'App User',
-          location: notes.location && notes.location !== 'Pollachi, Tamil Nadu'
-            ? notes.location
-            : (notes.location || 'Location Pending'),
+          location: cityLoc,
+          rawLocation: rawLoc,
           phone: notes.phone || '—',
           batchName: notes.batchName || 'Standard Quality Scan',
           score,
@@ -194,7 +200,15 @@ export default function ScanReportsTable() {
     (async () => {
       try {
         const data = await fetchFormattedInspections();
-        if (active) setReportsData(data);
+        if (active) {
+          setReportsData(data);
+          data.filter((d) => isCoordinateString(d.rawLocation)).slice(0, 10).forEach(async (item) => {
+            const resolved = await resolveCityNameAsync(item.rawLocation);
+            if (active && resolved && !isCoordinateString(resolved)) {
+              setReportsData((prev) => prev.map((r) => (r.id === item.id ? { ...r, location: resolved } : r)));
+            }
+          });
+        }
       } catch (e) {
         console.warn('Inspections live error:', e);
         if (active) setReportsData([]);
@@ -212,12 +226,13 @@ export default function ScanReportsTable() {
       || (r.batchName || '').toLowerCase().includes(q)
       || (r.location || '').toLowerCase().includes(q)
       || (r.id || '').toLowerCase().includes(q);
+    const isRejected = r.noCoconut || Number(r.score) < 40 || String(r.grade || '').toUpperCase() === 'REJECT';
     const matchesModality =
       modalityFilter === 'all' ? true
       : modalityFilter === 'sound_fail' ? (r.audioScore != null && Number(r.audioScore) < 60)
       : modalityFilter === 'video_fail' ? (r.videoScore != null && Number(r.videoScore) < 60)
       : modalityFilter === 'photo_fail' ? (r.pictureScore != null && Number(r.pictureScore) < 60)
-      : (r.score < 60 || r.noCoconut);
+      : isRejected;
     return matchesQuery && matchesModality;
   });
 
@@ -305,25 +320,28 @@ export default function ScanReportsTable() {
           </div>
         </div>
 
-        <div className="px-4 md:px-8 py-3 border-b border-slate-100 dark:border-white/5 flex flex-wrap items-center gap-2 bg-white/60 dark:bg-[#16171a]">
+        <div className="px-4 md:px-6 py-3 border-b border-slate-100 dark:border-white/5 flex flex-wrap items-center gap-2 bg-white/60 dark:bg-[#16171a]">
           {[
-            { id: 'all', label: 'All Scans' },
-            { id: 'sound_fail', label: 'Sound Fail' },
-            { id: 'video_fail', label: 'Video Fail' },
-            { id: 'photo_fail', label: 'Photo Fail' },
-            { id: 'rejected', label: 'Rejected / No Coconut' },
+            { id: 'all', label: 'All Scans', count: reportsData.length },
+            { id: 'sound_fail', label: 'Sound Fail', count: reportsData.filter(r => r.audioScore != null && Number(r.audioScore) < 60).length },
+            { id: 'video_fail', label: 'Video Fail', count: reportsData.filter(r => r.videoScore != null && Number(r.videoScore) < 60).length },
+            { id: 'photo_fail', label: 'Photo Fail', count: reportsData.filter(r => r.pictureScore != null && Number(r.pictureScore) < 60).length },
+            { id: 'rejected', label: 'Rejected / No Coconut', count: reportsData.filter(r => r.noCoconut || Number(r.score) < 40 || String(r.grade || '').toUpperCase() === 'REJECT').length },
           ].map((f) => (
             <button
               key={f.id}
               type="button"
-              onClick={() => setModalityFilter(f.id)}
-              className={`px-3 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider transition-all border ${
+              onClick={() => { setModalityFilter(f.id); setExpandedRowId(null); }}
+              className={`px-3 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider transition-all border inline-flex items-center gap-1.5 ${
                 modalityFilter === f.id
                   ? 'bg-[#FF7138] text-white border-[#FF7138] shadow-sm'
                   : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:hover:bg-white/10'
               }`}
             >
-              {f.label}
+              <span>{f.label}</span>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${modalityFilter === f.id ? 'bg-white/25 text-white' : 'bg-black/10 dark:bg-white/10'}`}>
+                {f.count}
+              </span>
             </button>
           ))}
         </div>
@@ -333,52 +351,107 @@ export default function ScanReportsTable() {
             <thead>
               <tr className="border-b border-slate-100 dark:border-white/5 bg-slate-50/50 dark:bg-transparent">
                 {['Report ID', 'Timestamp', 'Account', 'Mobile', 'Location', 'Batch / Lot', 'AI Score', 'Actions'].map(col => (
-                  <th key={col} className="px-4 md:px-8 py-4 text-[10px] font-black text-slate-500 dark:text-zinc-500 uppercase tracking-widest whitespace-nowrap">{col}</th>
+                  <th key={col} className="px-3 md:px-4 py-3.5 text-[10px] font-black text-slate-500 dark:text-zinc-500 uppercase tracking-widest whitespace-nowrap">{col}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-              {filtered.map((r) => (
-                <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.02] transition-colors group">
-                  <td className="px-4 md:px-8 py-4 font-mono text-xs font-bold text-slate-500 dark:text-zinc-500 uppercase tracking-tight whitespace-nowrap">{r.id}</td>
-                  <td className="px-4 md:px-8 py-4 text-slate-700 dark:text-zinc-300 text-xs md:text-sm font-bold whitespace-nowrap">{r.date}</td>
-                  <td className="px-4 md:px-8 py-4">
-                    <div className="flex items-center gap-2">
-                      <p className="text-slate-900 dark:text-white font-extrabold text-sm tracking-tight">{r.userName}</p>
-                      {r.isGuest && (
-                        <span className="text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-orange-50 dark:bg-orange-500/15 text-[#F76B35] dark:text-orange-300 border border-orange-200 dark:border-orange-500/30">
-                          Guest
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-slate-500 dark:text-zinc-500 text-[10px] font-bold mt-0.5 uppercase tracking-widest">{r.userId}</p>
-                  </td>
-                  <td className="px-4 md:px-8 py-4 text-slate-600 dark:text-zinc-400 text-xs md:text-sm font-semibold whitespace-nowrap">{r.phone}</td>
-                  <td className="px-4 md:px-8 py-4 text-slate-600 dark:text-zinc-400 text-xs md:text-sm font-semibold">{r.location}</td>
-                  <td className="px-4 md:px-8 py-4">
-                    <p className="text-slate-900 dark:text-zinc-300 font-extrabold text-xs md:text-sm tracking-tight leading-tight">{r.batchName}</p>
-                  </td>
-                  <td className="px-4 md:px-8 py-4"><ScoreBadge score={r.score} noCoconut={r.noCoconut} /></td>
-                  <td className="px-4 md:px-8 py-4 text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        onClick={() => handlePreview(r)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/30 text-[#F76B35] dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-500/25 rounded-full text-[10px] font-black uppercase tracking-widest transition-all"
-                      >
-                        <Eye size={13} />
-                        View
-                      </button>
-                      <button
-                        onClick={() => handleDownload(r)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-white/10 rounded-full text-[10px] font-black uppercase tracking-widest transition-all"
-                      >
-                        <Download size={13} className="text-indigo-500" />
-                        PDF
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {filtered.map((r) => {
+                const isExpanded = expandedRowId === r.id;
+                const rowGrade = getGradeMeta(r.score, r.grade, r.noCoconut);
+                return (
+                  <Fragment key={r.id}>
+                    <tr
+                      onClick={() => setExpandedRowId(isExpanded ? null : r.id)}
+                      className="hover:bg-slate-50 dark:hover:bg-white/[0.02] transition-colors group cursor-pointer"
+                    >
+                      <td className="px-3 md:px-4 py-3.5 font-mono text-[11px] font-bold text-slate-500 dark:text-zinc-500 uppercase tracking-tight whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          {isExpanded ? <ChevronUp size={13} className="text-[#FF7138]" /> : <ChevronDown size={13} className="text-slate-400" />}
+                          <span>{r.id}</span>
+                        </div>
+                      </td>
+                      <td className="px-3 md:px-4 py-3.5 text-slate-700 dark:text-zinc-300 text-xs font-bold whitespace-nowrap">{r.date}</td>
+                      <td className="px-3 md:px-4 py-3.5">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-slate-900 dark:text-white font-extrabold text-xs md:text-sm tracking-tight">{r.userName}</p>
+                          {r.isGuest && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider bg-orange-50 dark:bg-orange-500/15 text-[#F76B35] dark:text-orange-300 border border-orange-200 dark:border-orange-500/30">
+                              Guest
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-slate-500 dark:text-zinc-500 text-[10px] font-bold mt-0.5 uppercase tracking-widest">{r.userId}</p>
+                      </td>
+                      <td className="px-3 md:px-4 py-3.5 text-slate-600 dark:text-zinc-400 text-xs font-semibold whitespace-nowrap">{r.phone}</td>
+                      <td className="px-3 md:px-4 py-3.5 text-slate-600 dark:text-zinc-400 text-xs font-semibold max-w-[160px] truncate">{r.location}</td>
+                      <td className="px-3 md:px-4 py-3.5">
+                        <p className="text-slate-900 dark:text-zinc-300 font-extrabold text-xs tracking-tight leading-tight">{r.batchName}</p>
+                        {(modalityFilter !== 'all' || r.noCoconut) && (
+                          <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400 mt-1 whitespace-nowrap">
+                            {r.noCoconut
+                              ? 'No Coconut Detected'
+                              : `Photo ${r.pictureScore ?? '—'}% · Video ${r.videoScore ?? '—'}% · Sound ${r.audioScore ?? '—'}%`}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-3 md:px-4 py-3.5 whitespace-nowrap"><ScoreBadge score={r.score} noCoconut={r.noCoconut} /></td>
+                      <td className="px-3 md:px-4 py-3.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handlePreview(r)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/30 text-[#F76B35] dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-500/25 rounded-full text-[10px] font-black uppercase tracking-wider transition-all"
+                          >
+                            <Eye size={12} />
+                            View
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownload(r)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-white/10 rounded-full text-[10px] font-black uppercase tracking-wider transition-all"
+                          >
+                            <Download size={12} className="text-indigo-500" />
+                            PDF
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    {isExpanded && (
+                      <tr className="bg-slate-50/90 dark:bg-white/[0.03]">
+                        <td colSpan={8} className="px-4 md:px-6 py-3.5 border-t border-slate-100 dark:border-white/5">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <span className="font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-white dark:bg-black/30 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-200">
+                                {rowGrade.code} — {rowGrade.title}
+                              </span>
+                              <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-black/30 border border-slate-200 dark:border-white/10 font-bold text-slate-600 dark:text-zinc-300">
+                                Photo: {r.noCoconut ? '0%' : (r.pictureScore != null ? `${r.pictureScore}%` : 'N/A')}
+                              </span>
+                              <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-black/30 border border-slate-200 dark:border-white/10 font-bold text-slate-600 dark:text-zinc-300">
+                                Video: {r.noCoconut ? '0%' : (r.videoScore != null ? `${r.videoScore}%` : 'N/A')}
+                              </span>
+                              <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-black/30 border border-slate-200 dark:border-white/10 font-bold text-slate-600 dark:text-zinc-300">
+                                Sound: {r.noCoconut ? '0%' : (r.audioScore != null ? `${r.audioScore}%` : 'N/A')}
+                              </span>
+                              <span className="text-slate-500 dark:text-zinc-400 font-semibold">
+                                Origin: {r.location}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handlePreview(r)}
+                              className="text-[11px] font-black text-[#FF7138] hover:underline uppercase tracking-wider"
+                            >
+                              Open Full Report &amp; Media →
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
           {filtered.length === 0 && (

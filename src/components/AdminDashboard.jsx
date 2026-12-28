@@ -7,9 +7,11 @@ import UsersTable from './UsersTable';
 import AdminActivityLog from './AdminActivityLog';
 import { useState, useEffect } from 'react';
 import { awsService } from '../services/awsService';
+import AwsIcon from './common/AwsIcon';
 import { RefreshCw, MapPin } from 'lucide-react';
 import GoogleMap from './common/GoogleMap';
 import { syncWeeklySalesSummary } from '../utils/weeklySalesStats';
+import { extractLivePayments } from '../utils/paymentStats';
 
 const PERIODS = ['24 hours', '7 Days', '30 Days', '12 months'];
 const PERIOD_DAYS = { '24 hours': 1, '7 Days': 7, '30 Days': 30, '12 months': 365 };
@@ -23,7 +25,7 @@ function formatINR(val) {
 
 export default function AdminDashboard() {
   const [period, setPeriod]           = useState('24 hours');
-  const [trades, setTrades]           = useState([]);
+  const [payments, setPayments]       = useState([]);
   const [inspections, setInspections] = useState([]);
   const [loading, setLoading]         = useState(true);
   const [mapStatus, setMapStatus]     = useState('loading');
@@ -31,12 +33,17 @@ export default function AdminDashboard() {
 
   const fetchLiveData = async () => {
     try {
-      const [tradeData, inspectionData, escrowData] = await Promise.all([
+      const [tradeData, inspectionData, escrowData, notifData] = await Promise.all([
         awsService.fetchTrades(),
         awsService.fetchInspections(),
         awsService.fetchEscrowPayments().catch(() => []),
+        awsService.fetchNotifications().catch(() => []),
       ]);
-      setTrades(tradeData || []);
+      const livePayments = extractLivePayments({
+        escrowPayments: escrowData || [],
+        notifications: notifData || [],
+      });
+      setPayments(livePayments);
       setInspections(inspectionData || []);
       syncWeeklySalesSummary({
         trades: tradeData || [],
@@ -44,7 +51,7 @@ export default function AdminDashboard() {
       });
     } catch (e) {
       console.warn('Dashboard error fetching live AWS data:', e);
-      setTrades([]);
+      setPayments([]);
       setInspections([]);
     } finally {
       setLoading(false);
@@ -68,34 +75,34 @@ export default function AdminDashboard() {
     const days = PERIOD_DAYS[period];
     const cutoff = new Date(nowTs - days * 24 * 60 * 60 * 1000);
 
-    const filteredTrades = trades.filter(t => t.createdAt ? new Date(t.createdAt) >= cutoff : true);
+    const filteredPayments = payments.filter(p => p.createdAt ? new Date(p.createdAt) >= cutoff : true);
     const filteredInspections = inspections.filter(i => i.createdAt ? new Date(i.createdAt) >= cutoff : true);
 
-    const totalVal  = filteredTrades.reduce((sum, t) => sum + (Number(t.totalAmount) || 0), 0);
-    const totalScan = filteredInspections.length + filteredTrades.length;
-    const avgVal    = totalScan > 0 ? Math.round(totalVal / totalScan) : 0;
+    const totalPayVal = Math.round(filteredPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0) * 100) / 100;
+    const totalScan   = filteredInspections.length;
+    const avgPayVal   = filteredPayments.length > 0 ? Math.round((totalPayVal / filteredPayments.length) * 100) / 100 : 0;
 
     const periodLabel = { '24 hours': "Today's", '7 Days': '7-Day', '30 Days': 'Monthly', '12 months': 'Annual' }[period];
     const scanLabel   = { '24 hours': "Today's Scans", '7 Days': 'Weekly Scans', '30 Days': 'Monthly Scans', '12 months': 'Annual Scans' }[period];
 
     return [
-      { 
-        label: `${periodLabel} Trade Value`, 
-        value: formatINR(totalVal),          
-        up: totalVal > 0, 
-        pct: `${filteredTrades.length} DynamoDB trades` 
+      {
+        label: `${periodLabel} Payments Total`,
+        value: formatINR(totalPayVal),
+        up: totalPayVal > 0,
+        pct: `${filteredPayments.length} DynamoDB payments`,
       },
-      { 
-        label: scanLabel,                    
-        value: totalScan.toLocaleString('en-IN'),   
-        up: totalScan > 0, 
-        pct: `${filteredInspections.length} DynamoDB scans`       
+      {
+        label: scanLabel,
+        value: totalScan.toLocaleString('en-IN'),
+        up: totalScan > 0,
+        pct: `${filteredInspections.length} DynamoDB scans`,
       },
-      { 
-        label: 'Avg. Batch Value',           
-        value: formatINR(avgVal),              
-        up: avgVal > 0, 
-        pct: 'Per trade avg'       
+      {
+        label: 'Avg. Payment Value',
+        value: formatINR(avgPayVal),
+        up: avgPayVal > 0,
+        pct: 'Per payment avg',
       },
     ];
   };
@@ -109,12 +116,13 @@ export default function AdminDashboard() {
         <div>
           <h2 className="text-slate-900 dark:text-white font-black text-2xl md:text-3xl tracking-tighter leading-none flex items-center gap-3">
             Dashboard
-            <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
-              AWS Live
+            <span className="inline-flex items-center gap-2 text-[11px] leading-none tracking-wide px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30 whitespace-nowrap">
+              <AwsIcon className="w-5 h-3.5 translate-y-[0.5px]" />
+              <span>AWS Live</span>
             </span>
           </h2>
           <p className="text-slate-400 dark:text-zinc-500 text-sm mt-3 font-semibold tracking-wide">
-            {loading ? 'Syncing with DynamoDB…' : `${trades.length} trades & ${inspections.length} scans loaded from AWS DynamoDB`}
+            {loading ? 'Syncing with DynamoDB…' : `${payments.length} payments & ${inspections.length} scans loaded from AWS DynamoDB`}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">

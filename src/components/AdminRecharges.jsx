@@ -82,6 +82,8 @@ export default function AdminRecharges() {
         if (!rawMsg.trim().startsWith('{')) continue;
         try {
           const parsed = JSON.parse(rawMsg);
+          const stLower = String(parsed.status || 'completed').toLowerCase();
+          if (stLower === 'failed' || stLower === 'cancelled' || stLower === 'declined') continue;
           const category = normalizeCategory(parsed);
           if (!category) continue;
           const id = parsed.paymentId || n.notificationId || n.id;

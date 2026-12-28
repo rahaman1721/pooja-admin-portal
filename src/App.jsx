@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { useState, lazy, Suspense, Component } from 'react';
+import { useState, useEffect, lazy, Suspense, Component } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import AdminLogin from './components/AdminLogin';
 
@@ -96,7 +96,56 @@ function PageLoader() {
 }
 
 export default function App() {
-  const [auth, setAuth] = useState(() => localStorage.getItem('ps_logged_in') === 'true');
+  const [auth, setAuth] = useState(false);
+  const [authChecking, setAuthChecking] = useState(() => localStorage.getItem('ps_logged_in') === 'true');
+
+  useEffect(() => {
+    let active = true;
+    async function verifyAdminSession() {
+      const flagged = localStorage.getItem('ps_logged_in') === 'true';
+      if (!flagged) {
+        if (active) {
+          setAuth(false);
+          setAuthChecking(false);
+        }
+        return;
+      }
+      try {
+        const [{ Amplify }, outputs, { fetchAuthSession }] = await Promise.all([
+          import('aws-amplify'),
+          import('../amplify_outputs.json'),
+          import('aws-amplify/auth'),
+        ]);
+        Amplify.configure(outputs.default || outputs);
+        const session = await fetchAuthSession();
+        const payload = session?.tokens?.idToken?.payload || session?.tokens?.accessToken?.payload || {};
+        const groups = Array.isArray(payload['cognito:groups'])
+          ? payload['cognito:groups'].map((g) => String(g).toLowerCase())
+          : [];
+        const isAdmin = groups.includes('admin');
+        if (!isAdmin) {
+          localStorage.removeItem('ps_logged_in');
+          localStorage.removeItem('ps_role');
+        }
+        if (active) {
+          setAuth(isAdmin);
+          setAuthChecking(false);
+        }
+      } catch {
+        localStorage.removeItem('ps_logged_in');
+        if (active) {
+          setAuth(false);
+          setAuthChecking(false);
+        }
+      }
+    }
+    verifyAdminSession();
+    return () => { active = false; };
+  }, []);
+
+  if (authChecking) {
+    return <PageLoader />;
+  }
 
   return (
     <BrowserRouter>

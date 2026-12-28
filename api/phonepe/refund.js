@@ -5,12 +5,16 @@ import {
   signPayload,
   sendNotConfigured,
 } from '../_phonepeHelper.js';
+import { requireCognitoAuth } from '../_authHelper.js';
 
 export default async function handler(req, res) {
   if (handlePreflight(req, res)) return;
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
+
+  const claims = await requireCognitoAuth(req, res, { requireAdmin: true });
+  if (!claims) return;
 
   const cfg = getPhonePeConfig();
   if (!cfg.configured) return sendNotConfigured(res);
@@ -68,7 +72,7 @@ export default async function handler(req, res) {
     // ── Legacy PG v1 fallback ────────────────────────────────────────
     const payload = {
       merchantId: cfg.merchantId,
-      merchantUserId: String(body.merchantUserId || 'usr_buyer'),
+      merchantUserId: String(claims.sub || body.merchantUserId || 'usr_admin'),
       originalTransactionId,
       merchantTransactionId: merchantRefundId,
       amount: amountPaise,
@@ -101,7 +105,7 @@ export default async function handler(req, res) {
       refundId: data?.data?.merchantTransactionId || merchantRefundId,
       status: data?.data?.state || 'PENDING',
     });
-  } catch (err) {
-    return res.status(500).json({ ok: false, error: err?.message || 'PhonePe refund server error.' });
+  } catch {
+    return res.status(500).json({ ok: false, error: 'PhonePe refund server error.' });
   }
 }

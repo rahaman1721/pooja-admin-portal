@@ -72,7 +72,7 @@ export default function AdminSidebar({ dark, active, mobileOpen = false, onClose
             type="button"
             onClick={onClose}
             aria-label="Close navigation menu"
-            className="lg:hidden p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10"
+            className="lg:hidden p-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10"
           >
             <X size={16} />
           </button>
@@ -96,16 +96,16 @@ export default function AdminSidebar({ dark, active, mobileOpen = false, onClose
           />
         </div>
         {normalizedQ && (
-          <div className="mt-1.5 rounded-xl border border-white/10 bg-[#1a1b1f] shadow-xl overflow-hidden">
+          <div className="absolute left-4 right-4 top-full mt-1.5 z-40 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1b1f] shadow-xl overflow-hidden">
             {matchedNav.length === 0 ? (
-              <p className="px-3 py-2 text-[11px] text-zinc-400">No matching section</p>
+              <p className="px-3 py-2 text-[11px] text-slate-500 dark:text-zinc-400">No matching section</p>
             ) : (
               matchedNav.map(item => (
                 <button
                   key={item.path}
                   type="button"
                   onClick={() => goToPath(item.path)}
-                  className="w-full text-left px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-indigo-600/30 hover:text-white transition-colors"
+                  className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-800 dark:text-zinc-200 hover:bg-indigo-50 dark:hover:bg-indigo-600/30 hover:text-indigo-700 dark:hover:text-white transition-colors"
                 >
                   {item.label}
                 </button>

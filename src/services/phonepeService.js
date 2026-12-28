@@ -61,11 +61,14 @@ export async function initiatePhonePeRefund(paymentId, amount) {
  * Trigger Seller Bank Payout via AWS Lambda backend (PhonePe / IMPS Payout)
  * POST /phonepe/payout -> { accountNumber, ifsc, name, amountPaise, sellerId }
  */
-export async function createSellerPayout({ accountNumber, ifsc, name, amount, sellerId }) {
+export async function createSellerPayout({ accountNumber, ifsc, name, upiId, amount, amountPaise, sellerId }) {
   if (!API_BASE) {
     throw new Error('PhonePe Business API (VITE_API_BASE_URL) is pending KYC activation. Payout backend is not connected yet.');
   }
 
+  const resolvedPaise = Number.isFinite(Number(amountPaise))
+    ? Math.round(Number(amountPaise))
+    : Math.round(Number(amount || 0));
   const token = await getIdToken();
   const res = await fetch(`${API_BASE.replace(/\/$/, '')}/phonepe/payout`, {
     method: 'POST',
@@ -73,7 +76,7 @@ export async function createSellerPayout({ accountNumber, ifsc, name, amount, se
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ accountNumber, ifsc, name, amountPaise: Math.round(amount), sellerId }),
+    body: JSON.stringify({ accountNumber, ifsc, name, upiId, amountPaise: resolvedPaise, sellerId }),
   });
 
   if (!res.ok) {

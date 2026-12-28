@@ -55,6 +55,7 @@ function nearestKnownCity(lat, lng) {
       best = r.city;
     }
   }
+  // Within ~0.45 degrees (~50 km) provide immediate city name fallback while reverse-geocode runs
   return bestDist <= 0.45 ? best : 'Location Detected';
 }
 
@@ -78,6 +79,9 @@ function saveDiskCache(key, cityLabel) {
   }
 }
 
+/**
+ * Synchronous city-safe label for initial render (never prints raw lat/lng degrees).
+ */
 export function formatDisplayCity(rawLoc) {
   const s = String(rawLoc || '').trim();
   if (!s || /^location pending$/i.test(s)) return 'Location Pending';
@@ -95,6 +99,9 @@ export function formatDisplayCity(rawLoc) {
   return nearestKnownCity(coords[0], coords[1]);
 }
 
+/**
+ * Reverse-geocodes coordinate strings via Nominatim with persistent caching.
+ */
 export async function resolveCityNameAsync(rawLoc) {
   const s = String(rawLoc || '').trim();
   const coords = parseCoordinatePair(s);

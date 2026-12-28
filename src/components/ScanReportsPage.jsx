@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import ScanReportsTable from './ScanReportsTable';
+import AwsIcon from './common/AwsIcon';
 import { awsService } from '../services/awsService';
 
 export default function ScanReportsPage() {
@@ -48,8 +49,9 @@ export default function ScanReportsPage() {
       <div className="border-b border-slate-200/80 dark:border-white/5 pb-6 md:pb-8">
         <h2 className="text-slate-900 dark:text-white font-black text-2xl md:text-3xl tracking-tighter leading-none flex items-center gap-3">
           Reports
-          <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30">
-            AWS Live
+          <span className="inline-flex items-center gap-2 text-[11px] leading-none tracking-wide px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30 whitespace-nowrap">
+            <AwsIcon className="w-5 h-3.5 translate-y-[0.5px]" />
+            <span>AWS Live</span>
           </span>
         </h2>
         <p className="text-slate-600 dark:text-zinc-400 text-sm mt-3 font-bold tracking-wide">AI Grading & Analysis History from AWS DynamoDB</p>

@@ -10,7 +10,7 @@
     "start": "node server/index.js",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node --test tests/utils.test.mjs tests/securityAndUx.test.mjs tests/paymentEdgeCases.test.mjs tests/weeklyAndCurrencyStats.test.mjs tests/payoutAndStatusGuards.test.mjs",
+    "test": "node --test tests/utils.test.mjs tests/securityAndUx.test.mjs tests/paymentEdgeCases.test.mjs tests/weeklyAndCurrencyStats.test.mjs tests/payoutAndStatusGuards.test.mjs tests/phonepeCrypto.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
